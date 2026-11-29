@@ -1,10 +1,12 @@
 // Project: Via Nostra
 // File: backend/src/audit/audit.ts
 // Purpose: Writes entries to the audit log, the permanent record of who did what.
-//          Every important staff action calls recordAudit.
+//          Every important staff action calls recordAudit, which also sends the
+//          notifications that action should cause for the people affected.
 
 import type pg from 'pg';
 import { pool } from '../db.js';
+import { notifyFromAudit } from '../notifications/service.js';
 
 export type AuditEntry = {
   actorId: string | null;
@@ -31,6 +33,10 @@ export async function recordAudit(
       entry.ip ?? null,
     ],
   );
+  // Notifications are only sent for entries saved outside a database transaction.
+  if (executor === pool) {
+    await notifyFromAudit(entry);
+  }
 }
 
 // File: backend/src/audit/audit.ts

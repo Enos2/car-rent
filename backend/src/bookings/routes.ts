@@ -3,12 +3,14 @@
 // Purpose: The web addresses renters and owners use for bookings: see a car's blocked
 //          dates, book a car, pay, confirm that the car was received, cancel, and
 //          list or open their bookings. Renters never see the commission amounts.
+//          The other person is notified when a booking is paid, confirmed or cancelled.
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { currentAccount, requireUser } from '../auth/guards.js';
 import { config } from '../config.js';
 import { getHub } from '../hubs/repository.js';
 import { idParamSchema, sendError, sendValidationError } from '../http.js';
+import { notify } from '../notifications/service.js';
 import { getPaymentProvider } from '../payments/provider.js';
 import {
   cancelBooking,
@@ -195,6 +197,14 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
           ? sendError(reply, 409, 'Conflict', 'The payment window has expired. Please book again')
           : sendError(reply, 409, 'Conflict', 'This booking cannot be paid');
       }
+
+      await notify({
+        userId: outcome.booking.ownerId,
+        kind: 'booking',
+        title: 'New booking for your car',
+        body: `A renter booked your car from ${outcome.booking.startDate} to ${outcome.booking.endDate}. They collect it at the hub.`,
+        link: '/owner/bookings',
+      });
       return { booking: renterView(outcome.booking) };
     },
   );
@@ -214,6 +224,14 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     if (!outcome.ok) {
       return sendError(reply, 409, 'Conflict', 'The car has not been handed over to you yet');
     }
+
+    await notify({
+      userId: outcome.booking.ownerId,
+      kind: 'booking',
+      title: 'The renter confirmed receipt',
+      body: 'Your share of the rental was released. You can withdraw it from the payouts page.',
+      link: '/owner/payouts',
+    });
     return { booking: renterView(outcome.booking) };
   });
 
@@ -250,6 +268,25 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
         'Conflict',
         'This booking can no longer be cancelled here. Contact support',
       );
+    }
+
+    if (isRenter && outcome.booking.paidAt !== null) {
+      await notify({
+        userId: item.ownerId,
+        kind: 'booking',
+        title: 'A booking was cancelled',
+        body: `${item.carMake} ${item.carModel}: the renter cancelled. ${body.data.reason}`,
+        link: '/owner/bookings',
+      });
+    }
+    if (!isRenter) {
+      await notify({
+        userId: item.renterId,
+        kind: 'booking',
+        title: 'The owner cancelled your booking',
+        body: `${item.carMake} ${item.carModel}: ${body.data.reason}. You are refunded in full.`,
+        link: `/bookings/${item.id}`,
+      });
     }
     return {
       booking: isRenter ? renterView(outcome.booking) : outcome.booking,

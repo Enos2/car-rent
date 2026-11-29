@@ -1,15 +1,20 @@
 // Project: Via Nostra
 // File: backend/src/reviews/routes.ts
-// Purpose: The web addresses for ratings: write a review of a finished rental, see
-//          which reviews you can still write, read the public reviews of a car, and
-//          (for staff) hide or show a review.
+// Purpose: The web addresses for ratings: write a review of a finished rental (as a
+//          renter or as an owner), see which reviews you can still write, read the
+//          public reviews of a car, look up the rating of people you did business
+//          with, and (for staff) hide or show a review. The reviewed person is
+//          notified.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { recordAudit } from '../audit/audit.js';
 import { currentAccount, requirePermission, requireUser } from '../auth/guards.js';
+import { hasPermission } from '../auth/permissions.js';
 import { idParamSchema, paginationSchema, sendError, sendValidationError } from '../http.js';
+import { notify } from '../notifications/service.js';
 import { createReview, getCarReviews, listPendingReviews, setReviewHidden } from './repository.js';
+import { getReputations } from './reputation.js';
 
 const createSchema = z.strictObject({
   rating: z.number().int().min(1).max(5),
@@ -19,6 +24,18 @@ const createSchema = z.strictObject({
 const visibilitySchema = z.strictObject({
   hidden: z.boolean(),
   reason: z.string().trim().min(3).max(500),
+});
+
+const reputationQuery = z.object({
+  ids: z
+    .string()
+    .transform((value) =>
+      value
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.uuid()).min(1).max(20)),
 });
 
 export async function reviewRoutes(app: FastifyInstance): Promise<void> {
@@ -53,13 +70,37 @@ export async function reviewRoutes(app: FastifyInstance): Promise<void> {
             return sendError(reply, 409, 'Conflict', 'You already reviewed this rental');
         }
       }
-      return reply.code(201).send({ review: outcome.review });
+
+      const review = outcome.review;
+      await notify({
+        userId: review.subjectId,
+        kind: 'review',
+        title: 'You received a new review',
+        body: `${review.rating} out of 5 stars.`,
+        link: review.direction === 'renter_to_owner' ? `/cars/${review.carId}` : '/bookings',
+      });
+      return reply.code(201).send({ review });
     },
   );
 
   app.get('/reviews/pending', { preHandler: requireUser }, async (request) => ({
     items: await listPendingReviews(currentAccount(request).id),
   }));
+
+  app.get('/reputation', { preHandler: requireUser }, async (request, reply) => {
+    const query = reputationQuery.safeParse(request.query);
+    if (!query.success) {
+      return sendValidationError(reply, query.error);
+    }
+    const account = currentAccount(request);
+    return {
+      items: await getReputations(
+        account.id,
+        query.data.ids,
+        hasPermission(account.roles, 'users.read'),
+      ),
+    };
+  });
 
   // Public: the reviews and the average rating of a car.
   app.get('/cars/:id/reviews', async (request, reply) => {

@@ -1,0 +1,132 @@
+/* Project: Via Nostra */
+/* File: frontend/components/engage.css
+   Purpose: The look of the notification bell and list, and of the dispute
+   conversation (message bubbles, evidence photos). */
+
+.bell-count {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 6px;
+  margin-left: 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.notif-list {
+  display: grid;
+  gap: 10px;
+}
+
+.notif-form {
+  margin: 0;
+}
+
+.notif {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+}
+
+.notif:hover {
+  border-color: var(--primary);
+}
+
+.notif.unread {
+  border-left: 4px solid var(--primary);
+  background: #f3fafa;
+}
+
+.notif .notif-title {
+  display: block;
+  font-weight: 700;
+}
+
+.notif .notif-body {
+  display: block;
+  color: var(--muted);
+  font-size: 0.93rem;
+}
+
+.notif .notif-time {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-top: 4px;
+}
+
+.thread {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.bubble {
+  max-width: 680px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 16px;
+  background: var(--surface);
+}
+
+.bubble.mine {
+  margin-left: auto;
+  background: #e8f4f5;
+  border-color: #bfe0e2;
+}
+
+.bubble.staff {
+  background: #fff8e6;
+  border-color: #f3dfa5;
+}
+
+.bubble .who {
+  margin: 0 0 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.bubble .text {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.bubble .when {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.claim {
+  white-space: pre-line;
+  background: #f7f9fc;
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+
+.outcome-box {
+  background: #e6f4ee;
+  border: 1px solid #bfe3d0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.outcome-box p {
+  margin: 4px 0 0;
+}
+
+/* File: frontend/components/engage.css */
+/* END OF FILE */

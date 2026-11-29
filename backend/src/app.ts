@@ -18,8 +18,10 @@ import { adminCarRoutes } from './cars/admin.routes.js';
 import { ownerCarRoutes } from './cars/owner.routes.js';
 import { publicCarRoutes } from './cars/public.routes.js';
 import { config } from './config.js';
+import { disputeRoutes } from './disputes/routes.js';
 import { healthRoutes } from './health/routes.js';
 import { hubRoutes } from './hubs/routes.js';
+import { notificationRoutes } from './notifications/routes.js';
 import { payoutRoutes } from './payouts/routes.js';
 import { postRoutes } from './posts/routes.js';
 import { reportRoutes } from './reports/routes.js';
@@ -76,6 +78,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(reviewRoutes, { prefix: '/api/v1' });
   await app.register(reportRoutes, { prefix: '/api/v1' });
   await app.register(postRoutes, { prefix: '/api/v1' });
+  await app.register(notificationRoutes, { prefix: '/api/v1' });
+  await app.register(disputeRoutes, { prefix: '/api/v1' });
 
   return app;
 }
