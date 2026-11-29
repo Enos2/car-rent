@@ -30,14 +30,18 @@ import { verificationRoutes } from './verification/routes.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: config.isProduction
-      ? true
-      : {
-          transport: {
-            target: 'pino-pretty',
-            options: { translateTime: 'HH:MM:ss.l', ignore: 'pid,hostname' },
-          },
-        },
+    // No logging while tests run; readable logs in development; JSON logs in production.
+    logger:
+      config.nodeEnv === 'test'
+        ? false
+        : config.isProduction
+          ? true
+          : {
+              transport: {
+                target: 'pino-pretty',
+                options: { translateTime: 'HH:MM:ss.l', ignore: 'pid,hostname' },
+              },
+            },
     trustProxy: config.isProduction,
   });
 

@@ -1,0 +1,18 @@
+# Project: Via Nostra
+# File: frontend/public/robots.txt
+# Purpose: Tells search engines which pages to leave alone: staff, account, booking
+#          and other private pages.
+
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /owner
+Disallow: /bookings
+Disallow: /disputes
+Disallow: /notifications
+Disallow: /verify
+Disallow: /files
+
+# File: frontend/public/robots.txt
+# END OF FILE

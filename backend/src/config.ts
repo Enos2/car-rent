@@ -2,7 +2,8 @@
 // File: backend/src/config.ts
 // Purpose: Reads the settings from the .env file, checks that they are valid and
 //          shares them with the rest of the API. A wrong or missing setting stops
-//          the server at startup with a clear message.
+//          the server at startup with a clear message. In production it also refuses
+//          unsafe settings such as the example secret or the fake payment provider.
 
 import dotenv from 'dotenv';
 import { z } from 'zod';
@@ -19,7 +20,14 @@ const schema = z.object({
   JWT_EXPIRES_IN_SECONDS: z.coerce.number().int().min(60).default(3600),
   UPLOAD_DIR: z.string().min(1).default('uploads'),
   MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(20).default(5),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  S3_BUCKET: z.string().default(''),
+  S3_ENDPOINT: z.string().default(''),
+  S3_REGION: z.string().default('auto'),
+  S3_ACCESS_KEY_ID: z.string().default(''),
+  S3_SECRET_ACCESS_KEY: z.string().default(''),
   PAYMENT_PROVIDER: z.enum(['test']).default('test'),
+  ALLOW_TEST_PAYMENTS: z.enum(['true', 'false']).default('false'),
   COMMISSION_BPS_INDIVIDUAL: z.coerce.number().int().min(0).max(5000).default(2000),
   COMMISSION_BPS_COMPANY: z.coerce.number().int().min(0).max(5000).default(1500),
   BOOKING_HOLD_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
@@ -36,16 +44,53 @@ if (!parsed.success) {
 }
 
 const env = parsed.data;
+const isProduction = env.NODE_ENV === 'production';
 
-// The test payment provider pretends every payment works. It must never run in production.
-if (env.NODE_ENV === 'production' && env.PAYMENT_PROVIDER === 'test') {
-  console.error('PAYMENT_PROVIDER=test is not allowed when NODE_ENV=production.');
+const problems: string[] = [];
+
+if (env.STORAGE_DRIVER === 's3') {
+  const required: Array<[string, string]> = [
+    ['S3_BUCKET', env.S3_BUCKET],
+    ['S3_ENDPOINT', env.S3_ENDPOINT],
+    ['S3_ACCESS_KEY_ID', env.S3_ACCESS_KEY_ID],
+    ['S3_SECRET_ACCESS_KEY', env.S3_SECRET_ACCESS_KEY],
+  ];
+  for (const [name, value] of required) {
+    if (!value) {
+      problems.push(`${name} is required when STORAGE_DRIVER=s3`);
+    }
+  }
+}
+
+if (isProduction) {
+  if (env.JWT_SECRET.startsWith('change-me')) {
+    problems.push('JWT_SECRET must be a real random secret, not the example value');
+  }
+  if (env.PAYMENT_PROVIDER === 'test' && env.ALLOW_TEST_PAYMENTS !== 'true') {
+    problems.push(
+      'PAYMENT_PROVIDER=test is not allowed in production. For a demo or staging site only, set ALLOW_TEST_PAYMENTS=true',
+    );
+  }
+}
+
+if (problems.length > 0) {
+  console.error('Unsafe or incomplete settings:');
+  for (const problem of problems) {
+    console.error(`  - ${problem}`);
+  }
   process.exit(1);
+}
+
+if (isProduction && env.PAYMENT_PROVIDER === 'test') {
+  console.warn('WARNING: test payments are switched on. No real money moves. Never use this with real customers.');
+}
+if (isProduction && env.STORAGE_DRIVER === 'local') {
+  console.warn('WARNING: files are stored on local disk and are lost when the server is redeployed. Use STORAGE_DRIVER=s3.');
 }
 
 export const config = {
   nodeEnv: env.NODE_ENV,
-  isProduction: env.NODE_ENV === 'production',
+  isProduction,
   port: env.PORT,
   corsOrigins: env.CORS_ORIGIN.split(',').map((origin) => origin.trim()),
   databaseUrl: env.DATABASE_URL,
@@ -54,6 +99,12 @@ export const config = {
   jwtExpiresInSeconds: env.JWT_EXPIRES_IN_SECONDS,
   uploadDir: env.UPLOAD_DIR,
   maxUploadBytes: env.MAX_UPLOAD_MB * 1024 * 1024,
+  storageDriver: env.STORAGE_DRIVER,
+  s3Bucket: env.S3_BUCKET,
+  s3Endpoint: env.S3_ENDPOINT,
+  s3Region: env.S3_REGION,
+  s3AccessKeyId: env.S3_ACCESS_KEY_ID,
+  s3SecretAccessKey: env.S3_SECRET_ACCESS_KEY,
   paymentProvider: env.PAYMENT_PROVIDER,
   commissionBpsIndividual: env.COMMISSION_BPS_INDIVIDUAL,
   commissionBpsCompany: env.COMMISSION_BPS_COMPANY,

@@ -1,0 +1,35 @@
+# Project: Via Nostra
+# File: docker-compose.yml
+# Purpose: Runs the API and the website together the way production does, to try the
+#          Docker images on your own computer: docker compose up --build
+#          It uses your backend/.env for the secrets. Test payments are switched on
+#          because no real payment provider exists yet.
+
+services:
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      CORS_ORIGIN: http://localhost:3000
+      ALLOW_TEST_PAYMENTS: "true"
+    ports:
+      - "3001:3001"
+    volumes:
+      - uploads:/app/uploads
+
+  frontend:
+    build: ./frontend
+    environment:
+      API_URL: http://backend:3001/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  uploads:
+
+# File: docker-compose.yml
+# END OF FILE

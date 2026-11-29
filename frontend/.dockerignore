@@ -1,0 +1,15 @@
+# Project: Via Nostra
+# File: frontend/.dockerignore
+# Purpose: Keeps secrets, installed packages and old build files out of the website's
+#          Docker image.
+
+node_modules
+.next
+out
+.env
+.env.*
+!.env.example
+*.log
+
+# File: frontend/.dockerignore
+# END OF FILE

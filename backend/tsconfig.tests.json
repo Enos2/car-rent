@@ -1,0 +1,14 @@
+// Project: Via Nostra
+// File: backend/tsconfig.tests.json
+// Purpose: TypeScript settings used to check the test files for mistakes. Run with:
+//          npm run typecheck:tests
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true
+  },
+  "include": ["src", "tests", "vitest.config.ts"]
+}
+// File: backend/tsconfig.tests.json
+// END OF FILE

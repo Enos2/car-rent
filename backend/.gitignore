@@ -1,12 +1,13 @@
 # Project: Via Nostra
 # File: backend/.gitignore
 # Purpose: Tells Git which backend files must never be uploaded: installed packages,
-#          build output, secret settings in .env, and uploaded ID documents.
+#          build output, secret settings in .env, and uploaded files.
 
 /node_modules
 /dist
 /coverage
 /uploads
+/.test-uploads
 .env
 .env.*
 !.env.example
