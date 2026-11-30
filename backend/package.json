@@ -12,7 +12,8 @@
     "seed": "tsx src/scripts/seed-demo.ts",
     "test:unit": "vitest run tests/unit",
     "test:watch": "vitest",
-    "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json"
+    "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
+    "seed-feed": "tsx src/scripts/seed-feed.ts"
   },
   "keywords": [],
   "type": "module",

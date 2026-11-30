@@ -24,6 +24,7 @@ import { hubRoutes } from './hubs/routes.js';
 import { notificationRoutes } from './notifications/routes.js';
 import { payoutRoutes } from './payouts/routes.js';
 import { postRoutes } from './posts/routes.js';
+import { promotionRoutes } from './promotions/routes.js';
 import { reportRoutes } from './reports/routes.js';
 import { reviewRoutes } from './reviews/routes.js';
 import { verificationRoutes } from './verification/routes.js';
@@ -84,6 +85,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(postRoutes, { prefix: '/api/v1' });
   await app.register(notificationRoutes, { prefix: '/api/v1' });
   await app.register(disputeRoutes, { prefix: '/api/v1' });
+  await app.register(promotionRoutes, { prefix: '/api/v1' });
 
   return app;
 }
