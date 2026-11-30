@@ -1,7 +1,8 @@
 // Project: Via Nostra
 // File: backend/src/app.ts
 // Purpose: Builds the API: security headers, CORS, request-rate limits, file
-//          uploads, login tokens, error handling and all routes under /api/v1.
+//          uploads, login tokens, error handling, the rule that identity documents
+//          need a confirmed email, and all routes under /api/v1.
 
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -10,7 +11,9 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 import type { FastifyError, FastifyInstance } from 'fastify';
+import { accountRoutes } from './accounts/routes.js';
 import { adminUserRoutes } from './admin/users.routes.js';
+import { currentAccount, requireUser } from './auth/guards.js';
 import { authRoutes } from './auth/routes.js';
 import { adminBookingRoutes } from './bookings/admin.routes.js';
 import { bookingRoutes } from './bookings/routes.js';
@@ -28,6 +31,12 @@ import { promotionRoutes } from './promotions/routes.js';
 import { reportRoutes } from './reports/routes.js';
 import { reviewRoutes } from './reviews/routes.js';
 import { verificationRoutes } from './verification/routes.js';
+
+// Routes that need a confirmed email address before they can be used.
+const EMAIL_CONFIRMED_ROUTES = new Set<string>([
+  'POST /api/v1/verification/documents/:docType',
+  'POST /api/v1/verification/submit',
+]);
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -58,6 +67,24 @@ export async function buildApp(): Promise<FastifyInstance> {
     limits: { fileSize: config.maxUploadBytes, files: 1, fields: 5 },
   });
 
+  app.addHook('preHandler', async (request, reply) => {
+    if (!EMAIL_CONFIRMED_ROUTES.has(`${request.method} ${request.routeOptions.url ?? ''}`)) {
+      return undefined;
+    }
+    const denied = await requireUser(request, reply);
+    if (denied) {
+      return denied;
+    }
+    if (!currentAccount(request).emailVerifiedAt) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        message:
+          'Please verify your email address first. We sent you a link when you signed up, and you can ask for a new one on your account page.',
+      });
+    }
+    return undefined;
+  });
+
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const statusCode = error.statusCode ?? 500;
     if (statusCode >= 500) {
@@ -71,6 +98,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(healthRoutes, { prefix: '/api/v1' });
   await app.register(authRoutes, { prefix: '/api/v1' });
+  await app.register(accountRoutes, { prefix: '/api/v1' });
   await app.register(hubRoutes, { prefix: '/api/v1' });
   await app.register(verificationRoutes, { prefix: '/api/v1' });
   await app.register(adminUserRoutes, { prefix: '/api/v1' });

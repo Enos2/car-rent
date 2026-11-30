@@ -14,6 +14,7 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:3000'),
+  APP_URL: z.url().default('http://localhost:3000'),
   DATABASE_URL: z.string().min(1, 'is required'),
   DATABASE_SSL: z.enum(['true', 'false']).default('true'),
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
@@ -26,6 +27,13 @@ const schema = z.object({
   S3_REGION: z.string().default('auto'),
   S3_ACCESS_KEY_ID: z.string().default(''),
   S3_SECRET_ACCESS_KEY: z.string().default(''),
+  MAIL_DRIVER: z.enum(['console', 'smtp']).default('console'),
+  MAIL_FROM: z.string().min(3).default('Via Nostra <no-reply@localhost>'),
+  SMTP_HOST: z.string().default(''),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_SECURE: z.enum(['true', 'false']).default('false'),
+  SMTP_USER: z.string().default(''),
+  SMTP_PASSWORD: z.string().default(''),
   PAYMENT_PROVIDER: z.enum(['test']).default('test'),
   ALLOW_TEST_PAYMENTS: z.enum(['true', 'false']).default('false'),
   COMMISSION_BPS_INDIVIDUAL: z.coerce.number().int().min(0).max(5000).default(2000),
@@ -62,6 +70,10 @@ if (env.STORAGE_DRIVER === 's3') {
   }
 }
 
+if (env.MAIL_DRIVER === 'smtp' && !env.SMTP_HOST) {
+  problems.push('SMTP_HOST is required when MAIL_DRIVER=smtp');
+}
+
 if (isProduction) {
   if (env.JWT_SECRET.startsWith('change-me')) {
     problems.push('JWT_SECRET must be a real random secret, not the example value');
@@ -87,12 +99,16 @@ if (isProduction && env.PAYMENT_PROVIDER === 'test') {
 if (isProduction && env.STORAGE_DRIVER === 'local') {
   console.warn('WARNING: files are stored on local disk and are lost when the server is redeployed. Use STORAGE_DRIVER=s3.');
 }
+if (isProduction && env.MAIL_DRIVER === 'console') {
+  console.warn('WARNING: emails are only printed, not sent. Nobody can confirm their email or reset a password. Use MAIL_DRIVER=smtp.');
+}
 
 export const config = {
   nodeEnv: env.NODE_ENV,
   isProduction,
   port: env.PORT,
   corsOrigins: env.CORS_ORIGIN.split(',').map((origin) => origin.trim()),
+  appUrl: env.APP_URL.replace(/\/+$/, ''),
   databaseUrl: env.DATABASE_URL,
   databaseSsl: env.DATABASE_SSL === 'true',
   jwtSecret: env.JWT_SECRET,
@@ -105,6 +121,13 @@ export const config = {
   s3Region: env.S3_REGION,
   s3AccessKeyId: env.S3_ACCESS_KEY_ID,
   s3SecretAccessKey: env.S3_SECRET_ACCESS_KEY,
+  mailDriver: env.MAIL_DRIVER,
+  mailFrom: env.MAIL_FROM,
+  smtpHost: env.SMTP_HOST,
+  smtpPort: env.SMTP_PORT,
+  smtpSecure: env.SMTP_SECURE === 'true',
+  smtpUser: env.SMTP_USER,
+  smtpPassword: env.SMTP_PASSWORD,
   paymentProvider: env.PAYMENT_PROVIDER,
   commissionBpsIndividual: env.COMMISSION_BPS_INDIVIDUAL,
   commissionBpsCompany: env.COMMISSION_BPS_COMPANY,

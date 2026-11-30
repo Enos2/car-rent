@@ -1,8 +1,9 @@
 // Project: Via Nostra
 // File: backend/src/auth/guards.ts
 // Purpose: The login and permission checks for routes. requireUser needs any
-//          logged-in active user; requirePermission also needs a staff permission.
-//          The user is read fresh from the database, so role changes apply at once.
+//          logged-in active user whose session has not been ended; requirePermission
+//          also needs a staff permission. The user is read fresh from the database,
+//          so role changes and password changes apply at once.
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { findUserById } from '../users/repository.js';
@@ -40,6 +41,16 @@ export async function requireUser(
       .code(401)
       .send({ error: 'Unauthorized', message: 'Account not found or disabled' });
   }
+
+  // A token issued before the last password change or "log out everywhere" is ended.
+  // (Compared in whole seconds, so a token from the very same second survives.)
+  const issuedAt = request.user.iat ?? 0;
+  if (user.passwordChangedAt && issuedAt < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+    return reply
+      .code(401)
+      .send({ error: 'Unauthorized', message: 'Your session has ended. Please log in again' });
+  }
+
   accounts.set(request, user);
   return undefined;
 }

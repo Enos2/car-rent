@@ -2,18 +2,30 @@
 // File: backend/src/auth/routes.ts
 // Purpose: The web addresses for signing up, logging in and viewing your own
 //          account: POST /auth/register, POST /auth/login and GET /auth/me. Sign-up
-//          records which version of the terms was accepted.
+//          records the accepted terms and sends the email confirmation link. Five
+//          wrong passwords in a row lock an account for 15 minutes.
 
 import type { FastifyInstance } from 'fastify';
-import { config } from '../config.js';
+import { issueToken } from '../accounts/tokens.js';
 import { isUniqueViolation, sendValidationError } from '../http.js';
 import { recordTermsAcceptance } from '../legal/terms.js';
-import { createUser, findUserWithPasswordByEmail } from '../users/repository.js';
+import { sendEmail } from '../mail/mailer.js';
+import { verifyEmailMessage } from '../mail/templates.js';
+import {
+  clearFailedLogins,
+  createUser,
+  findUserWithPasswordByEmail,
+  recordFailedLogin,
+} from '../users/repository.js';
 import type { User } from '../users/repository.js';
 import { currentAccount, requireUser } from './guards.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { permissionsFor } from './permissions.js';
 import { loginSchema, registerSchema } from './schemas.js';
+import { signSession } from './session.js';
+
+const MAX_FAILED_LOGINS = 5;
+const LOCK_MINUTES = 15;
 
 // Used so a login for an unknown email takes as long as a real one.
 const dummyHash = await hashPassword('timing-protection-only');
@@ -29,17 +41,13 @@ function toPublicUser(user: User) {
     roles: user.roles,
     permissions: permissionsFor(user.roles),
     verificationStatus: user.verificationStatus,
+    emailVerified: user.emailVerifiedAt !== null,
     createdAt: user.createdAt,
   };
 }
 
-function issueToken(app: FastifyInstance, user: User) {
-  const exp = Math.floor(Date.now() / 1000) + config.jwtExpiresInSeconds;
-  return {
-    accessToken: app.jwt.sign({ sub: user.id, exp }),
-    expiresInSeconds: config.jwtExpiresInSeconds,
-    user: toPublicUser(user),
-  };
+function sessionFor(app: FastifyInstance, user: User) {
+  return { ...signSession(app, user.id), user: toPublicUser(user) };
 }
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -63,7 +71,11 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
           roles: [...new Set(input.roles)],
         });
         await recordTermsAcceptance(user.id);
-        return reply.code(201).send(issueToken(app, user));
+
+        const token = await issueToken(user.id, 'email_verify');
+        await sendEmail(verifyEmailMessage(user.email, user.fullName, token));
+
+        return reply.code(201).send(sessionFor(app, user));
       } catch (error) {
         if (isUniqueViolation(error)) {
           return reply.code(409).send({
@@ -90,13 +102,28 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         parsed.data.password,
         user?.passwordHash ?? dummyHash,
       );
+
+      if (user && user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+        return reply.code(429).send({
+          error: 'Too Many Requests',
+          message:
+            'Too many failed attempts. Please try again in a few minutes, or reset your password.',
+        });
+      }
+
       if (!user || !passwordMatches || !user.isActive) {
+        if (user && user.isActive) {
+          await recordFailedLogin(user.id, MAX_FAILED_LOGINS, LOCK_MINUTES);
+        }
         return reply
           .code(401)
           .send({ error: 'Unauthorized', message: 'Invalid email or password' });
       }
 
-      return issueToken(app, user);
+      if (user.failedLogins > 0) {
+        await clearFailedLogins(user.id);
+      }
+      return sessionFor(app, user);
     },
   );
 

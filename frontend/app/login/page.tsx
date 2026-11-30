@@ -1,7 +1,8 @@
 // Project: Via Nostra
 // File: frontend/app/login/page.tsx
 // Purpose: The login page: email and password form that logs the person in through
-//          the backend and sends them to their account page.
+//          the backend and sends them to their account page, with a link for a
+//          forgotten password.
 
 'use client';
 
@@ -44,6 +45,9 @@ export default function LoginPage() {
             autoComplete="current-password"
             required
           />
+          <p className="hint">
+            <Link href="/forgot-password">Forgot your password?</Link>
+          </p>
         </div>
 
         <button type="submit" className="btn btn-primary" disabled={pending}>
