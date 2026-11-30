@@ -1,7 +1,8 @@
 // Project: Via Nostra
 // File: backend/src/cars/schemas.ts
 // Purpose: Describes and validates what the API accepts for cars: new listings,
-//          edits, public search filters, inspection records and reasons.
+//          edits, public search filters (including pick-up and return dates),
+//          inspection records and reasons.
 
 import { z } from 'zod';
 import { paginationSchema } from '../http.js';
@@ -41,17 +42,28 @@ export const submitCarSchema = z.strictObject({ hubId: z.uuid() });
 
 export const reasonSchema = z.strictObject({ reason: z.string().trim().min(5).max(500) });
 
-export const searchSchema = paginationSchema.extend({
-  city: z.string().trim().min(1).max(100).optional(),
-  countryCode: z.string().trim().length(2).toUpperCase().optional(),
-  make: z.string().trim().min(1).max(60).optional(),
-  minDailyPriceMinor: z.coerce.number().int().min(0).optional(),
-  maxDailyPriceMinor: z.coerce.number().int().min(0).optional(),
-  transmission: z.enum(TRANSMISSIONS).optional(),
-  fuelType: z.enum(FUEL_TYPES).optional(),
-  minSeats: z.coerce.number().int().min(1).max(20).optional(),
-  sort: z.enum(['newest', 'price_asc', 'price_desc']).default('newest'),
-});
+export const searchSchema = paginationSchema
+  .extend({
+    city: z.string().trim().min(1).max(100).optional(),
+    countryCode: z.string().trim().length(2).toUpperCase().optional(),
+    make: z.string().trim().min(1).max(60).optional(),
+    minDailyPriceMinor: z.coerce.number().int().min(0).optional(),
+    maxDailyPriceMinor: z.coerce.number().int().min(0).optional(),
+    transmission: z.enum(TRANSMISSIONS).optional(),
+    fuelType: z.enum(FUEL_TYPES).optional(),
+    minSeats: z.coerce.number().int().min(1).max(20).optional(),
+    startDate: z.iso.date().optional(),
+    endDate: z.iso.date().optional(),
+    sort: z.enum(['newest', 'price_asc', 'price_desc']).default('newest'),
+  })
+  .refine((query) => (query.startDate === undefined) === (query.endDate === undefined), {
+    path: ['endDate'],
+    message: 'Send both startDate and endDate, or neither',
+  })
+  .refine((query) => !query.startDate || !query.endDate || query.endDate > query.startDate, {
+    path: ['endDate'],
+    message: 'must be after the start date',
+  });
 
 export const queueSchema = paginationSchema.extend({
   status: z.enum(CAR_STATUSES).default('submitted'),

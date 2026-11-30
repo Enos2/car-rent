@@ -1,17 +1,19 @@
 // Project: Via Nostra
 // File: backend/src/cars/public.routes.ts
-// Purpose: The public web addresses for cars: search the live cars (this is also the
-//          home-page feed, newest first), view one live car, and fetch its photos.
-//          Only cars from verified owners that passed the hub inspection appear.
+// Purpose: The public web addresses for cars: search the live cars (also by pick-up
+//          and return dates), view one live car, and fetch its photos. Only cars from
+//          verified owners that passed the hub inspection appear.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { MAX_ADVANCE_DAYS, addDaysIso, daysBetween, todayIso } from '../bookings/rules.js';
 import { currentAccount, requireUser } from '../auth/guards.js';
 import { hasPermission } from '../auth/permissions.js';
 import { idParamSchema, sendError, sendValidationError } from '../http.js';
 import { fileExists, openFile } from '../storage/files.js';
-import { getCar, getLiveCar, getPhotoFile, listPhotos, searchLiveCars } from './repository.js';
+import { getCar, getLiveCar, getPhotoFile, listPhotos } from './repository.js';
 import { searchSchema } from './schemas.js';
+import { searchCars } from './search.js';
 
 const photoParams = z.object({ id: z.uuid(), photoId: z.uuid() });
 
@@ -21,8 +23,26 @@ export async function publicCarRoutes(app: FastifyInstance): Promise<void> {
     if (!parsed.success) {
       return sendValidationError(reply, parsed.error);
     }
-    const { items, total } = await searchLiveCars(parsed.data);
-    return { items, total, limit: parsed.data.limit, offset: parsed.data.offset };
+
+    const { startDate, endDate } = parsed.data;
+    let period: { startDate: string; endDate: string; days: number } | null = null;
+    if (startDate && endDate) {
+      const today = todayIso();
+      if (startDate < today) {
+        return sendError(reply, 400, 'Bad Request', 'The pick-up date cannot be in the past');
+      }
+      if (startDate > addDaysIso(today, MAX_ADVANCE_DAYS)) {
+        return sendError(reply, 400, 'Bad Request', `Bookings open at most ${MAX_ADVANCE_DAYS} days ahead`);
+      }
+      const days = daysBetween(startDate, endDate);
+      if (days > 365) {
+        return sendError(reply, 400, 'Bad Request', 'The rental period cannot be longer than a year');
+      }
+      period = { startDate, endDate, days };
+    }
+
+    const { items, total } = await searchCars(parsed.data);
+    return { items, total, limit: parsed.data.limit, offset: parsed.data.offset, period };
   });
 
   app.get('/cars/:id', async (request, reply) => {
