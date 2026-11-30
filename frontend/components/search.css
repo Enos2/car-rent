@@ -1,0 +1,48 @@
+/* Project: Via Nostra */
+/* File: frontend/components/search.css
+   Purpose: The look of the search-by-dates box on the home page and the note that
+   shows which dates were searched. */
+
+.hero-search {
+  margin-top: 32px;
+  max-width: 880px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  align-items: end;
+  padding: 16px;
+  background: #ffffff;
+  color: var(--text);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.hero-search label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.hero-search input {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: inherit;
+  background: #ffffff;
+  color: var(--text);
+}
+
+.hero-search .btn {
+  width: 100%;
+}
+
+.period-note {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+/* File: frontend/components/search.css */
+/* END OF FILE */

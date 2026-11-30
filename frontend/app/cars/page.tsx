@@ -1,37 +1,24 @@
 // Project: Via Nostra
 // File: frontend/app/cars/page.tsx
-// Purpose: The browse page: search the live cars by city, make, price, gearbox,
-//          fuel and seats, sort them, and page through the results.
+// Purpose: The browse page: search the live cars by dates, city, make, price, gearbox,
+//          fuel and seats, sort them, and page through the results. With dates, only
+//          cars that are free on those dates appear, with the price for the period.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import CarCard from '@/components/CarCard';
+import Pager from '@/components/Pager';
+import '@/components/search.css';
 import { apiRequest } from '@/lib/api';
-import type { CarSearchResponse } from '@/lib/types';
+import { firstParam, formatDate, todayIso } from '@/lib/format';
+import type { SearchParams } from '@/lib/format';
+import { pageFrom } from '@/lib/paging';
+import { DATE_PATTERN } from '@/lib/search';
+import type { CarSearchPage } from '@/lib/search';
 
 export const metadata: Metadata = { title: 'Browse cars' };
 
 const PAGE_SIZE = 12;
-
-type SearchParams = Record<string, string | string[] | undefined>;
-
-function first(value: string | string[] | undefined): string {
-  return (Array.isArray(value) ? value[0] : value)?.trim() ?? '';
-}
-
-function pageHref(filters: Record<string, string>, page: number): string {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) {
-    if (value && !(key === 'sort' && value === 'newest')) {
-      params.set(key, value);
-    }
-  }
-  if (page > 1) {
-    params.set('page', String(page));
-  }
-  const text = params.toString();
-  return text ? `/cars?${text}` : '/cars';
-}
 
 export default async function CarsPage({
   searchParams,
@@ -39,16 +26,23 @@ export default async function CarsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const raw = await searchParams;
+  const startRaw = firstParam(raw.startDate);
+  const endRaw = firstParam(raw.endDate);
+  const hasDates = DATE_PATTERN.test(startRaw) && DATE_PATTERN.test(endRaw);
+  const oneDateOnly = Boolean(startRaw || endRaw) && !hasDates;
+
   const filters = {
-    city: first(raw.city),
-    make: first(raw.make),
-    transmission: first(raw.transmission),
-    fuelType: first(raw.fuelType),
-    minSeats: first(raw.minSeats),
-    maxPrice: first(raw.maxPrice),
-    sort: first(raw.sort) || 'newest',
+    city: firstParam(raw.city),
+    make: firstParam(raw.make),
+    transmission: firstParam(raw.transmission),
+    fuelType: firstParam(raw.fuelType),
+    minSeats: firstParam(raw.minSeats),
+    maxPrice: firstParam(raw.maxPrice),
+    sort: firstParam(raw.sort) || 'newest',
+    startDate: hasDates ? startRaw : '',
+    endDate: hasDates ? endRaw : '',
   };
-  const page = Math.max(1, Math.floor(Number(first(raw.page))) || 1);
+  const page = pageFrom(firstParam(raw.page));
 
   const query = new URLSearchParams({
     limit: String(PAGE_SIZE),
@@ -60,13 +54,18 @@ export default async function CarsPage({
   if (filters.transmission) query.set('transmission', filters.transmission);
   if (filters.fuelType) query.set('fuelType', filters.fuelType);
   if (filters.minSeats) query.set('minSeats', filters.minSeats);
+  if (filters.startDate && filters.endDate) {
+    query.set('startDate', filters.startDate);
+    query.set('endDate', filters.endDate);
+  }
   const maxPrice = Number(filters.maxPrice);
   if (filters.maxPrice && Number.isFinite(maxPrice) && maxPrice > 0) {
     query.set('maxDailyPriceMinor', String(Math.round(maxPrice * 100)));
   }
 
-  const result = await apiRequest<CarSearchResponse>(`/cars?${query.toString()}`);
-  const totalPages = result.ok ? Math.max(1, Math.ceil(result.data.total / PAGE_SIZE)) : 1;
+  const result = await apiRequest<CarSearchPage>(`/cars?${query.toString()}`);
+  const period = result.ok ? result.data.period : null;
+  const today = todayIso();
 
   return (
     <div className="container page">
@@ -74,15 +73,35 @@ export default async function CarsPage({
         <h1>Browse cars</h1>
         {result.ok ? (
           <span className="hint">
-            {result.data.total} {result.data.total === 1 ? 'car' : 'cars'} available
+            {result.data.total} {result.data.total === 1 ? 'car' : 'cars'}{' '}
+            {period ? 'free on your dates' : 'available'}
           </span>
         ) : null}
       </div>
+
+      {period ? (
+        <p className="period-note">
+          Free from <strong>{formatDate(period.startDate)}</strong> to{' '}
+          <strong>{formatDate(period.endDate)}</strong> ({period.days} {period.days === 1 ? 'day' : 'days'}).
+          Prices below are for the whole period.
+        </p>
+      ) : null}
+      {oneDateOnly ? (
+        <div className="callout">Choose both a pick-up date and a return date to see which cars are free.</div>
+      ) : null}
 
       <form className="filters" method="get" action="/cars">
         <div>
           <label htmlFor="city">City</label>
           <input id="city" name="city" type="text" defaultValue={filters.city} />
+        </div>
+        <div>
+          <label htmlFor="startDate">Pick-up</label>
+          <input id="startDate" name="startDate" type="date" min={today} defaultValue={filters.startDate} />
+        </div>
+        <div>
+          <label htmlFor="endDate">Return</label>
+          <input id="endDate" name="endDate" type="date" min={filters.startDate || today} defaultValue={filters.endDate} />
         </div>
         <div>
           <label htmlFor="make">Make</label>
@@ -128,10 +147,10 @@ export default async function CarsPage({
       </form>
 
       {!result.ok ? (
-        <div className="alert">{result.error.message}</div>
+        <div className="alert">{result.error.issues?.[0]?.message ?? result.error.message}</div>
       ) : result.data.items.length === 0 ? (
         <div className="empty">
-          <p>No cars match your search.</p>
+          <p>{period ? 'No cars are free on those dates. Try other dates, or clear them.' : 'No cars match your search.'}</p>
           <Link href="/cars" className="btn btn-ghost">
             Clear the filters
           </Link>
@@ -139,27 +158,25 @@ export default async function CarsPage({
       ) : (
         <div className="car-grid">
           {result.data.items.map((car) => (
-            <CarCard key={car.id} car={car} />
+            <CarCard
+              key={car.id}
+              car={car}
+              pricing={car.pricing}
+              startDate={period?.startDate}
+              endDate={period?.endDate}
+            />
           ))}
         </div>
       )}
 
-      {result.ok && totalPages > 1 ? (
-        <div className="pagination">
-          {page > 1 ? (
-            <Link href={pageHref(filters, page - 1)} className="btn btn-ghost">
-              Previous
-            </Link>
-          ) : null}
-          <span>
-            Page {page} of {totalPages}
-          </span>
-          {page < totalPages ? (
-            <Link href={pageHref(filters, page + 1)} className="btn btn-ghost">
-              Next
-            </Link>
-          ) : null}
-        </div>
+      {result.ok ? (
+        <Pager
+          basePath="/cars"
+          params={filters}
+          page={page}
+          pageSize={PAGE_SIZE}
+          total={result.data.total}
+        />
       ) : null}
     </div>
   );

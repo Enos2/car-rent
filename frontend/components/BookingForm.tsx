@@ -1,8 +1,8 @@
 // Project: Via Nostra
 // File: frontend/components/BookingForm.tsx
 // Purpose: The booking box on a car's page: the renter picks the start and end
-//          dates, sees the price (rental plus refundable deposit) and creates the
-//          booking.
+//          dates (already filled in when they came from a search by dates), sees the
+//          price (rental plus refundable deposit) and creates the booking.
 
 'use client';
 
@@ -18,12 +18,14 @@ type Props = {
   minDays: number;
   maxDays: number;
   today: string;
+  initialStart?: string;
+  initialEnd?: string;
 };
 
 export default function BookingForm(props: Props) {
   const [state, formAction, pending] = useActionState(createBookingAction, undefined);
-  const [start, setStart] = useState(state?.values?.startDate ?? '');
-  const [end, setEnd] = useState(state?.values?.endDate ?? '');
+  const [start, setStart] = useState(state?.values?.startDate ?? props.initialStart ?? '');
+  const [end, setEnd] = useState(state?.values?.endDate ?? props.initialEnd ?? '');
 
   const days = start && end ? daysBetween(start, end) : 0;
   const validDays = days >= props.minDays && days <= props.maxDays;

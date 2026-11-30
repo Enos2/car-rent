@@ -1,11 +1,15 @@
 // Project: Via Nostra
 // File: frontend/app/page.tsx
-// Purpose: The home page: what Via Nostra is, the feed of the newest live cars from
-//          verified owners, and how the platform keeps renting safe.
+// Purpose: The home page: what Via Nostra is, a search by city and dates, the feed of
+//          promotions from verified owners, the newest cars, and how the platform
+//          keeps renting safe.
 
 import Link from 'next/link';
 import CarCard from '@/components/CarCard';
+import DateSearch from '@/components/DateSearch';
+import FeedCard from '@/components/FeedCard';
 import { apiRequest } from '@/lib/api';
+import type { FeedResponse } from '@/lib/feed';
 import type { CarSearchResponse } from '@/lib/types';
 
 const steps = [
@@ -24,8 +28,12 @@ const steps = [
 ];
 
 export default async function HomePage() {
-  const result = await apiRequest<CarSearchResponse>('/cars?limit=6&sort=newest');
-  const cars = result.ok ? result.data.items : [];
+  const [feed, latest] = await Promise.all([
+    apiRequest<FeedResponse>('/feed?limit=6'),
+    apiRequest<CarSearchResponse>('/cars?limit=6&sort=newest'),
+  ]);
+  const promotions = feed.ok ? feed.data.items : [];
+  const cars = latest.ok ? latest.data.items : [];
 
   return (
     <>
@@ -36,9 +44,10 @@ export default async function HomePage() {
             Via Nostra connects verified renters with verified owners. Cars are inspected at
             our hubs and payments are protected from the first booking.
           </p>
-          <div className="hero-actions">
+          <DateSearch />
+          <div className="hero-actions" style={{ marginTop: 20 }}>
             <Link href="/cars" className="btn btn-light">
-              Browse cars
+              Browse all cars
             </Link>
             <Link href="/register" className="btn btn-ghost">
               Create an account
@@ -46,6 +55,24 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {promotions.length > 0 ? (
+        <section className="section">
+          <div className="container">
+            <div className="section-head">
+              <h2>Fresh from owners</h2>
+              <Link href="/feed" className="btn btn-ghost">
+                See the full feed
+              </Link>
+            </div>
+            <div className="car-grid">
+              {promotions.map((item) => (
+                <FeedCard key={item.promotionId} item={item} />
+              ))}
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <section className="section">
         <div className="container">
@@ -55,8 +82,8 @@ export default async function HomePage() {
               See all cars
             </Link>
           </div>
-          {!result.ok ? (
-            <div className="alert">{result.error.message}</div>
+          {!latest.ok ? (
+            <div className="alert">{latest.error.message}</div>
           ) : cars.length === 0 ? (
             <div className="empty">
               <p>No cars are live yet. Be one of the first owners on Via Nostra.</p>

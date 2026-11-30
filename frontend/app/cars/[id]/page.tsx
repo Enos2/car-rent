@@ -1,8 +1,10 @@
 // Project: Via Nostra
 // File: frontend/app/cars/[id]/page.tsx
 // Purpose: One car's page: photos, facts, description, the dates it is already
-//          booked, the reviews and rating, a report link, and the booking box.
-//          Visitors who are not logged in are asked to log in or sign up to book.
+//          booked, the reviews and rating, a report link, and the booking box. When
+//          the visitor came from a search by dates, it says whether the car is free on
+//          those dates and fills them in. Visitors who are not logged in are asked to
+//          log in or sign up to book.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -11,8 +13,9 @@ import Flash from '@/components/Flash';
 import ReportForm from '@/components/ReportForm';
 import Stars from '@/components/Stars';
 import { apiRequest } from '@/lib/api';
-import { firstParam, formatDate, formatMoney, todayIso } from '@/lib/format';
+import { daysBetween, firstParam, formatDate, formatMoney, todayIso } from '@/lib/format';
 import type { SearchParams } from '@/lib/format';
+import { DATE_PATTERN } from '@/lib/search';
 import { getToken } from '@/lib/session';
 import type { CarReviewsResponse } from '@/lib/trust';
 import type { AvailabilityResponse, CarDetailResponse } from '@/lib/types';
@@ -51,6 +54,16 @@ export default async function CarPage({
   const [mainPhoto, ...otherPhotos] = photos;
   const summary = reviews.ok ? reviews.data.summary : { average: null, count: 0 };
   const reviewItems = reviews.ok ? reviews.data.items : [];
+
+  // The dates the visitor searched for, if they came from a search by dates.
+  const startParam = firstParam(query.start);
+  const endParam = firstParam(query.end);
+  const hasPeriod =
+    DATE_PATTERN.test(startParam) && DATE_PATTERN.test(endParam) && endParam > startParam;
+  const periodDays = hasPeriod ? daysBetween(startParam, endParam) : 0;
+  const clashes =
+    hasPeriod && blocked.some((range) => range.startDate < endParam && startParam < range.endDate);
+  const lengthFits = periodDays >= car.minRentalDays && periodDays <= car.maxRentalDays;
 
   return (
     <div className="container page">
@@ -129,6 +142,24 @@ export default async function CarPage({
             Refundable deposit {formatMoney(car.depositMinor, car.currency)}
           </p>
 
+          {hasPeriod && clashes ? (
+            <div className="alert">
+              This car is not free from {formatDate(startParam)} to {formatDate(endParam)}. Choose other
+              dates below.
+            </div>
+          ) : null}
+          {hasPeriod && !clashes && lengthFits ? (
+            <div className="notice">
+              Free from {formatDate(startParam)} to {formatDate(endParam)}.
+            </div>
+          ) : null}
+          {hasPeriod && !clashes && !lengthFits ? (
+            <div className="callout">
+              This car can be rented for {car.minRentalDays} to {car.maxRentalDays} days, so your dates
+              need changing.
+            </div>
+          ) : null}
+
           {token ? (
             <BookingForm
               carId={car.id}
@@ -138,6 +169,8 @@ export default async function CarPage({
               minDays={car.minRentalDays}
               maxDays={car.maxRentalDays}
               today={todayIso()}
+              initialStart={hasPeriod ? startParam : undefined}
+              initialEnd={hasPeriod ? endParam : undefined}
             />
           ) : (
             <div>
