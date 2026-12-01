@@ -24,6 +24,7 @@ import { config } from './config.js';
 import { disputeRoutes } from './disputes/routes.js';
 import { healthRoutes } from './health/routes.js';
 import { hubRoutes } from './hubs/routes.js';
+import { mfaRoutes } from './mfa/routes.js';
 import { notificationRoutes } from './notifications/routes.js';
 import { payoutRoutes } from './payouts/routes.js';
 import { postRoutes } from './posts/routes.js';
@@ -99,6 +100,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(healthRoutes, { prefix: '/api/v1' });
   await app.register(authRoutes, { prefix: '/api/v1' });
   await app.register(accountRoutes, { prefix: '/api/v1' });
+  await app.register(mfaRoutes, { prefix: '/api/v1' });
   await app.register(hubRoutes, { prefix: '/api/v1' });
   await app.register(verificationRoutes, { prefix: '/api/v1' });
   await app.register(adminUserRoutes, { prefix: '/api/v1' });

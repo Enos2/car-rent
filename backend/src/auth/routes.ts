@@ -1,19 +1,32 @@
 // Project: Via Nostra
 // File: backend/src/auth/routes.ts
-// Purpose: The web addresses for signing up, logging in and viewing your own
-//          account: POST /auth/register, POST /auth/login and GET /auth/me. Sign-up
-//          records the accepted terms and sends the email confirmation link. Five
-//          wrong passwords in a row lock an account for 15 minutes.
+// Purpose: The web addresses for signing up, logging in and viewing your own account:
+//          POST /auth/register, POST /auth/login, POST /auth/mfa/verify and GET
+//          /auth/me. Sign-up records the accepted terms and sends the email
+//          confirmation link. Five wrong passwords lock an account for 15 minutes.
+//          With two-factor login on, a correct password only starts a short challenge;
+//          the login is given after the code.
 
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { issueToken } from '../accounts/tokens.js';
-import { isUniqueViolation, sendValidationError } from '../http.js';
+import { isUniqueViolation, sendError, sendValidationError } from '../http.js';
 import { recordTermsAcceptance } from '../legal/terms.js';
 import { sendEmail } from '../mail/mailer.js';
 import { verifyEmailMessage } from '../mail/templates.js';
+import { mfaRequiredFor } from '../mfa/policy.js';
+import {
+  bumpChallenge,
+  closeChallenge,
+  createChallenge,
+  getMfaState,
+  getOpenChallenge,
+} from '../mfa/repository.js';
+import { checkSecondFactor } from '../mfa/verify.js';
 import {
   clearFailedLogins,
   createUser,
+  findUserById,
   findUserWithPasswordByEmail,
   recordFailedLogin,
 } from '../users/repository.js';
@@ -27,11 +40,17 @@ import { signSession } from './session.js';
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MINUTES = 15;
 
+const mfaVerifySchema = z.strictObject({
+  mfaToken: z.string().min(20).max(100),
+  code: z.string().trim().min(6).max(14),
+});
+
 // Used so a login for an unknown email takes as long as a real one.
 const dummyHash = await hashPassword('timing-protection-only');
 
 // The safe view of a user that is sent to the website. Never includes the password.
-function toPublicUser(user: User) {
+async function toPublicUser(user: User) {
+  const mfa = await getMfaState(user.id);
   return {
     id: user.id,
     email: user.email,
@@ -42,12 +61,14 @@ function toPublicUser(user: User) {
     permissions: permissionsFor(user.roles),
     verificationStatus: user.verificationStatus,
     emailVerified: user.emailVerifiedAt !== null,
+    mfaEnabled: mfa.enabled,
+    mfaSetupRequired: mfaRequiredFor(user.roles) && !mfa.enabled,
     createdAt: user.createdAt,
   };
 }
 
-function sessionFor(app: FastifyInstance, user: User) {
-  return { ...signSession(app, user.id), user: toPublicUser(user) };
+async function sessionFor(app: FastifyInstance, user: User) {
+  return { ...signSession(app, user.id), user: await toPublicUser(user) };
 }
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -75,7 +96,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         const token = await issueToken(user.id, 'email_verify');
         await sendEmail(verifyEmailMessage(user.email, user.fullName, token));
 
-        return reply.code(201).send(sessionFor(app, user));
+        return reply.code(201).send(await sessionFor(app, user));
       } catch (error) {
         if (isUniqueViolation(error)) {
           return reply.code(409).send({
@@ -123,12 +144,44 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if (user.failedLogins > 0) {
         await clearFailedLogins(user.id);
       }
+
+      // With two-factor login on, the password alone never gives a session.
+      if ((await getMfaState(user.id)).enabled) {
+        return { mfaRequired: true, mfaToken: await createChallenge(user.id) };
+      }
+      return sessionFor(app, user);
+    },
+  );
+
+  app.post(
+    '/auth/mfa/verify',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (request, reply) => {
+      const parsed = mfaVerifySchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(reply, parsed.error);
+      }
+
+      const challenge = await getOpenChallenge(parsed.data.mfaToken);
+      if (!challenge) {
+        return sendError(reply, 401, 'Unauthorized', 'This login attempt expired. Please log in again');
+      }
+      const user = await findUserById(challenge.userId);
+      if (!user || !user.isActive) {
+        return sendError(reply, 401, 'Unauthorized', 'This login attempt expired. Please log in again');
+      }
+
+      if (!(await checkSecondFactor(user.id, parsed.data.code))) {
+        await bumpChallenge(challenge.id);
+        return sendError(reply, 401, 'Unauthorized', 'That code is not correct');
+      }
+      await closeChallenge(challenge.id);
       return sessionFor(app, user);
     },
   );
 
   app.get('/auth/me', { preHandler: requireUser }, async (request) => ({
-    user: toPublicUser(currentAccount(request)),
+    user: await toPublicUser(currentAccount(request)),
   }));
 }
 

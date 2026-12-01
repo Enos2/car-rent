@@ -2,10 +2,13 @@
 // File: backend/src/auth/guards.ts
 // Purpose: The login and permission checks for routes. requireUser needs any
 //          logged-in active user whose session has not been ended; requirePermission
-//          also needs a staff permission. The user is read fresh from the database,
-//          so role changes and password changes apply at once.
+//          also needs a staff permission, and, where required, two-factor login. The
+//          user is read fresh from the database, so role changes and password changes
+//          apply at once.
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { mfaRequiredFor } from '../mfa/policy.js';
+import { getMfaState } from '../mfa/repository.js';
 import { findUserById } from '../users/repository.js';
 import type { User } from '../users/repository.js';
 import { hasPermission } from './permissions.js';
@@ -64,10 +67,19 @@ export function requirePermission(permission: Permission) {
     if (denied) {
       return denied;
     }
-    if (!hasPermission(currentAccount(request).roles, permission)) {
+    const account = currentAccount(request);
+    if (!hasPermission(account.roles, permission)) {
       return reply
         .code(403)
         .send({ error: 'Forbidden', message: 'You do not have permission to do this' });
+    }
+    if (mfaRequiredFor(account.roles) && !(await getMfaState(account.id)).enabled) {
+      return reply.code(403).send({
+        error: 'Forbidden',
+        code: 'mfa_setup_required',
+        message:
+          'Staff accounts must turn on two-factor login before using the staff tools. Open My account, then Security.',
+      });
     }
     return undefined;
   };
