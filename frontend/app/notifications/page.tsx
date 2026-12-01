@@ -2,9 +2,11 @@
 // File: frontend/app/notifications/page.tsx
 // Purpose: The notifications page: everything that happened that the person should
 //          know about, newest first. Unread ones are highlighted. Opening one marks
-//          it as read and goes to the page it is about.
+//          it as read and goes to the page it is about. A link leads to the email
+//          settings.
 
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { markAllReadAction, openNotificationAction } from '@/app/notifications/actions';
 import Pager from '@/components/Pager';
 import { apiRequest } from '@/lib/api';
@@ -34,13 +36,18 @@ export default async function NotificationsPage({
     <div className="container page" style={{ maxWidth: 820 }}>
       <div className="section-head">
         <h1>Notifications</h1>
-        {result.ok && result.data.unreadCount > 0 ? (
-          <form action={markAllReadAction}>
-            <button type="submit" className="btn btn-ghost btn-small">
-              Mark all as read ({result.data.unreadCount})
-            </button>
-          </form>
-        ) : null}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Link href="/account/emails" className="btn btn-ghost btn-small">
+            Email settings
+          </Link>
+          {result.ok && result.data.unreadCount > 0 ? (
+            <form action={markAllReadAction}>
+              <button type="submit" className="btn btn-ghost btn-small">
+                Mark all as read ({result.data.unreadCount})
+              </button>
+            </form>
+          ) : null}
+        </div>
       </div>
 
       {!result.ok ? (

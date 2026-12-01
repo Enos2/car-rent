@@ -1,21 +1,27 @@
 // Project: Via Nostra
 // File: backend/src/server.ts
 // Purpose: Starts the Via Nostra API: applies database migrations, then listens for
-//          requests. Every minute it cancels unpaid bookings whose payment window
-//          has passed. Shuts down cleanly when stopped.
+//          requests. Every minute it cancels unpaid bookings whose payment window has
+//          passed, and every hour it sends the booking reminders. Shuts down cleanly
+//          when stopped.
 
 import { buildApp } from './app.js';
 import { expireStaleBookings } from './bookings/repository.js';
+import { runBookingReminders } from './bookings/reminders.js';
 import { config } from './config.js';
 import { pool, runMigrations } from './db.js';
 
 const app = await buildApp();
-let sweeper: NodeJS.Timeout | undefined;
+let expiryTimer: NodeJS.Timeout | undefined;
+let reminderTimer: NodeJS.Timeout | undefined;
 
 async function shutdown(signal: string): Promise<void> {
   app.log.info(`${signal} received, shutting down`);
-  if (sweeper) {
-    clearInterval(sweeper);
+  if (expiryTimer) {
+    clearInterval(expiryTimer);
+  }
+  if (reminderTimer) {
+    clearInterval(reminderTimer);
   }
   await app.close();
   await pool.end();
@@ -25,16 +31,32 @@ async function shutdown(signal: string): Promise<void> {
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
+function sendReminders(): void {
+  runBookingReminders()
+    .then((counts) => {
+      if (counts.pickup + counts.returns + counts.overdue > 0) {
+        app.log.info(counts, 'Booking reminders sent');
+      }
+    })
+    .catch((error: unknown) => app.log.error(error));
+}
+
 try {
   await runMigrations(app.log);
   await app.listen({
     port: config.port,
     host: config.isProduction ? '0.0.0.0' : '127.0.0.1',
   });
-  sweeper = setInterval(() => {
+
+  expiryTimer = setInterval(() => {
     expireStaleBookings().catch((error: unknown) => app.log.error(error));
   }, 60_000);
-  sweeper.unref();
+  expiryTimer.unref();
+
+  sendReminders();
+  reminderTimer = setInterval(sendReminders, 3_600_000);
+  reminderTimer.unref();
+
   app.log.info(`Via Nostra API running on http://localhost:${config.port}`);
 } catch (error) {
   app.log.error(error);

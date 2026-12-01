@@ -1,13 +1,15 @@
 // Project: Via Nostra
 // File: backend/src/notifications/routes.ts
 // Purpose: The web addresses for notifications: list yours, get the unread count for
-//          the bell, mark one as read, or mark all as read. People only ever see
-//          their own notifications.
+//          the bell, mark one or all as read, and read or change which kinds of
+//          notification you also want by email. People only ever see their own.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentAccount, requireUser } from '../auth/guards.js';
 import { idParamSchema, paginationSchema, sendError, sendValidationError } from '../http.js';
+import { EMAIL_KINDS } from './kinds.js';
+import { getEmailPreferences, saveEmailPreferences } from './preferences.js';
 import { countUnread, listNotifications, markAllRead, markRead } from './repository.js';
 
 const listSchema = paginationSchema.extend({
@@ -16,6 +18,12 @@ const listSchema = paginationSchema.extend({
     .transform((value) => value === 'true')
     .optional(),
 });
+
+// Only the kinds that can be switched off are accepted; anything else is refused.
+const preferenceShape = Object.fromEntries(
+  EMAIL_KINDS.filter((spec) => !spec.locked).map((spec) => [spec.kind, z.boolean().optional()]),
+);
+const preferencesSchema = z.strictObject({ preferences: z.strictObject(preferenceShape) });
 
 export async function notificationRoutes(app: FastifyInstance): Promise<void> {
   app.get('/notifications', { preHandler: requireUser }, async (request, reply) => {
@@ -56,6 +64,28 @@ export async function notificationRoutes(app: FastifyInstance): Promise<void> {
       return sendError(reply, 404, 'Not Found', 'Notification not found');
     }
     return { ok: true };
+  });
+
+  // ----- Email settings -----
+
+  app.get('/account/email-preferences', { preHandler: requireUser }, async (request) => ({
+    items: await getEmailPreferences(currentAccount(request).id),
+  }));
+
+  app.put('/account/email-preferences', { preHandler: requireUser }, async (request, reply) => {
+    const body = preferencesSchema.safeParse(request.body);
+    if (!body.success) {
+      return sendValidationError(reply, body.error);
+    }
+    const changes: Record<string, boolean> = {};
+    for (const [kind, enabled] of Object.entries(body.data.preferences)) {
+      if (typeof enabled === 'boolean') {
+        changes[kind] = enabled;
+      }
+    }
+    const userId = currentAccount(request).id;
+    await saveEmailPreferences(userId, changes);
+    return { items: await getEmailPreferences(userId) };
   });
 }
 
