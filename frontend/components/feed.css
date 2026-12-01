@@ -1,0 +1,33 @@
+/* Project: Via Nostra */
+/* File: frontend/components/feed.css
+   Purpose: The look of the feed cards: the "Promoted" tag, the headline and the
+   short message under it. */
+
+.promo-tag {
+  display: inline-block;
+  margin-bottom: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--primary-dark);
+}
+
+.feed-headline {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+
+.feed-body {
+  margin: 0 0 10px;
+  font-size: 0.93rem;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* File: frontend/components/feed.css */
+/* END OF FILE */
