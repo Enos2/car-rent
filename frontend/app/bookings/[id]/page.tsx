@@ -1,9 +1,10 @@
 // Project: Via Nostra
 // File: frontend/app/bookings/[id]/page.tsx
 // Purpose: One booking: its status and timeline, the price, where to collect the
-//          car, and the buttons that fit the stage: pay, confirm that the car was
-//          received, cancel, or (after the return) rate the rental. The renter's
-//          money is held until they confirm.
+//          car, and the buttons that fit the stage: pay (with a waiting screen while
+//          the payment provider confirms), confirm that the car was received, cancel,
+//          or (after the return) rate the rental. The renter's money is held until
+//          they confirm.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -12,7 +13,9 @@ import {
   confirmReceiptAction,
   payBookingAction,
 } from '@/app/booking-actions';
+import { simulateProviderAction } from '@/app/payment-actions';
 import { submitReviewAction } from '@/app/trust-actions';
+import AutoRefresh from '@/components/AutoRefresh';
 import Flash from '@/components/Flash';
 import { apiRequest } from '@/lib/api';
 import {
@@ -23,9 +26,9 @@ import {
   formatMoney,
 } from '@/lib/format';
 import type { SearchParams } from '@/lib/format';
+import type { BookingPageData } from '@/lib/payments';
 import { requireUser } from '@/lib/session';
 import type { PendingReview } from '@/lib/trust';
-import type { BookingResponse } from '@/lib/types';
 
 export default async function BookingPage({
   params,
@@ -39,7 +42,7 @@ export default async function BookingPage({
   const { token, user } = await requireUser();
 
   const [result, pending] = await Promise.all([
-    apiRequest<BookingResponse>(`/bookings/${encodeURIComponent(id)}`, { token }),
+    apiRequest<BookingPageData>(`/bookings/${encodeURIComponent(id)}`, { token }),
     apiRequest<{ items: PendingReview[] }>('/reviews/pending', { token }),
   ]);
   if (!result.ok) {
@@ -53,10 +56,11 @@ export default async function BookingPage({
     notFound();
   }
 
-  const { booking, hub } = result.data;
+  const { booking, hub, paymentAttempt: attempt } = result.data;
   const isRenter = booking.renterId === user.id;
   const status = BOOKING_STATUS[booking.status];
   const total = booking.subtotalMinor + booking.depositMinor;
+  const waitingForProvider = booking.status === 'pending_payment' && attempt?.status === 'pending';
   const canReview =
     isRenter &&
     booking.status === 'completed' &&
@@ -209,8 +213,58 @@ export default async function BookingPage({
             <p className="hint">Reason for cancelling: {booking.cancellationReason}</p>
           ) : null}
 
-          {isRenter && booking.status === 'pending_payment' ? (
+          {isRenter && waitingForProvider ? (
             <div>
+              <AutoRefresh />
+              <div className="callout">
+                <strong>Waiting for your payment to be confirmed.</strong> This usually takes a few
+                seconds. This page updates by itself. Please do not pay again.
+              </div>
+              {attempt?.testMode && attempt.reference ? (
+                <div className="actions">
+                  <form action={simulateProviderAction}>
+                    <input type="hidden" name="reference" value={attempt.reference} />
+                    <input type="hidden" name="bookingId" value={booking.id} />
+                    <input type="hidden" name="result" value="succeed" />
+                    <button type="submit" className="btn btn-ok btn-small">
+                      Test: provider confirms
+                    </button>
+                  </form>
+                  <form action={simulateProviderAction}>
+                    <input type="hidden" name="reference" value={attempt.reference} />
+                    <input type="hidden" name="bookingId" value={booking.id} />
+                    <input type="hidden" name="result" value="fail" />
+                    <button type="submit" className="btn btn-danger btn-small">
+                      Test: provider declines
+                    </button>
+                  </form>
+                </div>
+              ) : null}
+              {booking.expiresAt ? (
+                <p className="hint">The car is held for you until {formatDateTime(booking.expiresAt)}.</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {isRenter && booking.status === 'pending_payment' && attempt?.status === 'needs_review' ? (
+            <div className="callout">
+              <strong>We are checking your payment.</strong> The amount we received did not match what we
+              expected, so our team is looking at it. Please do not pay again. Contact support if this
+              takes long.
+            </div>
+          ) : null}
+
+          {isRenter &&
+          booking.status === 'pending_payment' &&
+          !waitingForProvider &&
+          attempt?.status !== 'needs_review' ? (
+            <div>
+              {attempt?.status === 'failed' ? (
+                <div className="alert">
+                  Your last payment did not go through
+                  {attempt.failureReason ? `: ${attempt.failureReason}` : ''}. You can try again.
+                </div>
+              ) : null}
               <form action={payBookingAction}>
                 <input type="hidden" name="bookingId" value={booking.id} />
                 <button type="submit" className="btn btn-primary">

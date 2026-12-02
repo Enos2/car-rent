@@ -1,8 +1,9 @@
 // Project: Via Nostra
 // File: frontend/app/booking-actions.ts
-// Purpose: The server-side logic behind the booking buttons: create a booking, pay,
-//          confirm that the car was received, and cancel. Each talks to the backend
-//          and then sends the person back to their booking page with a message.
+// Purpose: The server-side logic behind the booking buttons: create a booking, pay (and
+//          tell whether the payment is confirmed at once or is waiting for the payment
+//          provider), confirm that the car was received, and cancel. Each talks to the
+//          backend and then sends the person back to their booking page with a message.
 
 'use server';
 
@@ -55,9 +56,36 @@ export async function createBookingAction(
   redirect(`/bookings/${result.data.booking.id}`);
 }
 
+export async function payBookingAction(formData: FormData): Promise<void> {
+  const token = await getToken();
+  if (!token) {
+    redirect('/login');
+  }
+  const id = encodeURIComponent(field(formData, 'bookingId'));
+  const result = await apiRequest<{ payment?: { status?: string } }>(`/bookings/${id}/pay`, {
+    method: 'POST',
+    token,
+  });
+  if (!result.ok) {
+    if (result.status === 401) {
+      redirect('/login');
+    }
+    redirect(`/bookings/${id}?error=${encodeURIComponent(describe(result.error))}`);
+  }
+
+  const waiting = result.data.payment?.status === 'pending';
+  redirect(
+    `/bookings/${id}?notice=${encodeURIComponent(
+      waiting
+        ? 'Payment started. We are waiting for the payment provider to confirm it. Please do not pay again.'
+        : 'Payment received. Your booking is confirmed.',
+    )}`,
+  );
+}
+
 async function runStep(
   bookingId: string,
-  step: 'pay' | 'confirm-receipt' | 'cancel',
+  step: 'confirm-receipt' | 'cancel',
   body: unknown,
   notice: string,
 ): Promise<never> {
@@ -74,15 +102,6 @@ async function runStep(
     redirect(`/bookings/${id}?error=${encodeURIComponent(describe(result.error))}`);
   }
   redirect(`/bookings/${id}?notice=${encodeURIComponent(notice)}`);
-}
-
-export async function payBookingAction(formData: FormData): Promise<void> {
-  await runStep(
-    field(formData, 'bookingId'),
-    'pay',
-    undefined,
-    'Payment received. Your booking is confirmed.',
-  );
 }
 
 export async function confirmReceiptAction(formData: FormData): Promise<void> {
