@@ -7,18 +7,23 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { requireStaff } from '@/lib/session';
 import './admin.css';
+import './ops.css';
 
 const LINKS = [
   { href: '/admin', label: 'Overview', permission: null },
+  { href: '/admin/today', label: 'Today', permission: 'bookings.read' },
   { href: '/admin/verifications', label: 'Verifications', permission: 'verification.review' },
   { href: '/admin/cars', label: 'Cars', permission: 'cars.review' },
   { href: '/admin/bookings', label: 'Bookings', permission: 'bookings.read' },
   { href: '/admin/disputes', label: 'Disputes', permission: 'support.handle' },
   { href: '/admin/payouts', label: 'Payouts', permission: 'finance.read' },
   { href: '/admin/finance', label: 'Finance', permission: 'finance.read' },
+  { href: '/admin/analytics', label: 'Analytics', permission: 'bookings.read' },
   { href: '/admin/reports', label: 'Reports', permission: 'reports.review' },
+  { href: '/admin/promotions', label: 'Promotions', permission: 'content.manage' },
   { href: '/admin/posts', label: 'Blog', permission: 'content.manage' },
   { href: '/admin/users', label: 'Users', permission: 'users.read' },
+  { href: '/admin/mfa-requests', label: '2FA resets', permission: 'staff.manage' },
   { href: '/admin/hubs', label: 'Hubs', permission: 'hubs.manage' },
   { href: '/admin/audit', label: 'Audit log', permission: 'audit.read' },
 ];

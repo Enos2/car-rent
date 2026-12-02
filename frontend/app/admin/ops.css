@@ -1,0 +1,56 @@
+/* Project: Via Nostra */
+/* File: frontend/app/admin/ops.css
+   Purpose: The look of the staff analytics bar chart and the hub today board. */
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 140px;
+  padding: 12px;
+  margin-bottom: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.bar {
+  flex: 1;
+  min-width: 2px;
+  background: var(--primary);
+  border-radius: 2px 2px 0 0;
+}
+
+.board-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.board-section h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.board-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.board-list li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.board-list li:last-child {
+  border-bottom: none;
+}
+
+.board-list p {
+  margin: 0;
+}
+
+/* File: frontend/app/admin/ops.css */
+/* END OF FILE */
