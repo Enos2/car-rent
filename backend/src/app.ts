@@ -13,6 +13,7 @@ import Fastify from 'fastify';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { accountRoutes } from './accounts/routes.js';
 import { adminUserRoutes } from './admin/users.routes.js';
+import { analyticsRoutes } from './analytics/routes.js';
 import { currentAccount, requireUser } from './auth/guards.js';
 import { authRoutes } from './auth/routes.js';
 import { adminBookingRoutes } from './bookings/admin.routes.js';
@@ -25,7 +26,9 @@ import { disputeRoutes } from './disputes/routes.js';
 import { healthRoutes } from './health/routes.js';
 import { hubRoutes } from './hubs/routes.js';
 import { mfaRoutes } from './mfa/routes.js';
+import { mfaResetRoutes } from './mfa/reset-routes.js';
 import { notificationRoutes } from './notifications/routes.js';
+import { todayRoutes } from './operations/routes.js';
 import { paymentRoutes } from './payments/routes.js';
 import { payoutRoutes } from './payouts/routes.js';
 import { postRoutes } from './posts/routes.js';
@@ -102,6 +105,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(authRoutes, { prefix: '/api/v1' });
   await app.register(accountRoutes, { prefix: '/api/v1' });
   await app.register(mfaRoutes, { prefix: '/api/v1' });
+  await app.register(mfaResetRoutes, { prefix: '/api/v1' });
   await app.register(hubRoutes, { prefix: '/api/v1' });
   await app.register(verificationRoutes, { prefix: '/api/v1' });
   await app.register(adminUserRoutes, { prefix: '/api/v1' });
@@ -118,6 +122,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(notificationRoutes, { prefix: '/api/v1' });
   await app.register(disputeRoutes, { prefix: '/api/v1' });
   await app.register(promotionRoutes, { prefix: '/api/v1' });
+  await app.register(analyticsRoutes, { prefix: '/api/v1' });
+  await app.register(todayRoutes, { prefix: '/api/v1' });
 
   return app;
 }
