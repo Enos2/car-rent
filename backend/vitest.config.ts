@@ -37,6 +37,8 @@ export default defineConfig({
       STAFF_MFA: 'optional',
       MFA_ENCRYPTION_KEY: '',
       PAYMENT_PROVIDER: 'test',
+      PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret-test-webhook-secret-1234',
+      PAYMENT_PENDING_MINUTES: '15',
       ALLOW_TEST_PAYMENTS: 'false',
       COMMISSION_BPS_INDIVIDUAL: '2000',
       COMMISSION_BPS_COMPANY: '1500',

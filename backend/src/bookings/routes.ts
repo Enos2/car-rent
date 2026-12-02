@@ -1,9 +1,10 @@
 // Project: Via Nostra
 // File: backend/src/bookings/routes.ts
 // Purpose: The web addresses renters and owners use for bookings: see a car's blocked
-//          dates, book a car, pay, confirm that the car was received, cancel, and
-//          list or open their bookings. Renters never see the commission amounts.
-//          The other person is notified when a booking is paid, confirmed or cancelled.
+//          dates, book a car, pay (at once, or waiting for the payment provider to
+//          confirm), confirm that the car was received, cancel, and list or open their
+//          bookings. Renters never see the commission amounts. The other person is
+//          notified when a booking is paid, confirmed or cancelled.
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { currentAccount, requireUser } from '../auth/guards.js';
@@ -11,6 +12,7 @@ import { config } from '../config.js';
 import { getHub } from '../hubs/repository.js';
 import { idParamSchema, sendError, sendValidationError } from '../http.js';
 import { notify } from '../notifications/service.js';
+import { getLatestAttempt, startAsyncPayment } from '../payments/attempts.js';
 import { getPaymentProvider } from '../payments/provider.js';
 import {
   cancelBooking,
@@ -162,9 +164,11 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
     if (!item || (item.renterId !== account.id && item.ownerId !== account.id)) {
       return sendError(reply, 404, 'Not Found', 'Booking not found');
     }
+    const isRenter = item.renterId === account.id;
     const hub = await getHub(item.hubId);
+    const attempt = isRenter ? await getLatestAttempt(item.id) : null;
     return {
-      booking: item.renterId === account.id ? renterView(item) : ownerView(item),
+      booking: isRenter ? renterView(item) : ownerView(item),
       hub: hub && {
         id: hub.id,
         name: hub.name,
@@ -172,6 +176,15 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
         address: hub.address,
         openingHours: hub.openingHours,
         contactPhone: hub.contactPhone,
+      },
+      paymentAttempt: attempt && {
+        reference: attempt.reference,
+        status: attempt.status,
+        amountMinor: attempt.amountMinor,
+        currency: attempt.currency,
+        failureReason: attempt.failureReason,
+        createdAt: attempt.createdAt,
+        testMode: attempt.provider.startsWith('test'),
       },
     };
   });
@@ -184,10 +197,55 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
       if (!params.success) {
         return sendValidationError(reply, params.error);
       }
+      const account = currentAccount(request);
+      const provider = getPaymentProvider();
+
+      // A provider that confirms later: start the payment and wait for its message.
+      if (provider.asynchronous) {
+        let started;
+        try {
+          started = await startAsyncPayment({
+            bookingId: params.data.id,
+            renterId: account.id,
+            provider,
+          });
+        } catch (error) {
+          request.log.error(error);
+          return sendError(
+            reply,
+            502,
+            'Bad Gateway',
+            'The payment service is not available right now. Please try again in a moment',
+          );
+        }
+        if (!started) {
+          return sendError(reply, 404, 'Not Found', 'Booking not found');
+        }
+        if (!started.ok) {
+          return started.reason === 'expired'
+            ? sendError(reply, 409, 'Conflict', 'The payment window has expired. Please book again')
+            : sendError(reply, 409, 'Conflict', 'This booking cannot be paid');
+        }
+        const item = await getBookingItem(params.data.id);
+        return {
+          booking: item ? renterView(item) : null,
+          payment: {
+            status: 'pending',
+            reference: started.attempt.reference,
+            amountMinor: started.attempt.amountMinor,
+            currency: started.attempt.currency,
+            checkoutUrl: started.attempt.checkoutUrl,
+            payBefore: started.expiresAt,
+            testMode: provider.name.startsWith('test'),
+          },
+        };
+      }
+
+      // A provider that confirms at once.
       const outcome = await payBooking({
         bookingId: params.data.id,
-        renterId: currentAccount(request).id,
-        provider: getPaymentProvider(),
+        renterId: account.id,
+        provider,
       });
       if (!outcome) {
         return sendError(reply, 404, 'Not Found', 'Booking not found');
@@ -205,7 +263,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
         body: `A renter booked your car from ${outcome.booking.startDate} to ${outcome.booking.endDate}. They collect it at the hub.`,
         link: '/owner/bookings',
       });
-      return { booking: renterView(outcome.booking) };
+      return { booking: renterView(outcome.booking), payment: { status: 'succeeded' } };
     },
   );
 

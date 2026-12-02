@@ -3,7 +3,7 @@
 // Purpose: Reads the settings from the .env file, checks that they are valid and
 //          shares them with the rest of the API. A wrong or missing setting stops
 //          the server at startup with a clear message. In production it also refuses
-//          unsafe settings such as the example secret or the fake payment provider.
+//          unsafe settings such as the example secret or a fake payment provider.
 
 import dotenv from 'dotenv';
 import { z } from 'zod';
@@ -34,7 +34,9 @@ const schema = z.object({
   SMTP_SECURE: z.enum(['true', 'false']).default('false'),
   SMTP_USER: z.string().default(''),
   SMTP_PASSWORD: z.string().default(''),
-  PAYMENT_PROVIDER: z.enum(['test']).default('test'),
+  PAYMENT_PROVIDER: z.enum(['test', 'test_async']).default('test'),
+  PAYMENT_WEBHOOK_SECRET: z.string().default(''),
+  PAYMENT_PENDING_MINUTES: z.coerce.number().int().min(5).max(120).default(15),
   ALLOW_TEST_PAYMENTS: z.enum(['true', 'false']).default('false'),
   COMMISSION_BPS_INDIVIDUAL: z.coerce.number().int().min(0).max(5000).default(2000),
   COMMISSION_BPS_COMPANY: z.coerce.number().int().min(0).max(5000).default(1500),
@@ -53,6 +55,7 @@ if (!parsed.success) {
 
 const env = parsed.data;
 const isProduction = env.NODE_ENV === 'production';
+const usesTestPayments = env.PAYMENT_PROVIDER.startsWith('test');
 
 const problems: string[] = [];
 
@@ -74,13 +77,19 @@ if (env.MAIL_DRIVER === 'smtp' && !env.SMTP_HOST) {
   problems.push('SMTP_HOST is required when MAIL_DRIVER=smtp');
 }
 
+if (env.PAYMENT_PROVIDER !== 'test' && env.PAYMENT_WEBHOOK_SECRET.length < 32) {
+  problems.push(
+    'PAYMENT_WEBHOOK_SECRET (at least 32 characters) is required for this PAYMENT_PROVIDER. It signs the messages the payment provider sends us',
+  );
+}
+
 if (isProduction) {
   if (env.JWT_SECRET.startsWith('change-me')) {
     problems.push('JWT_SECRET must be a real random secret, not the example value');
   }
-  if (env.PAYMENT_PROVIDER === 'test' && env.ALLOW_TEST_PAYMENTS !== 'true') {
+  if (usesTestPayments && env.ALLOW_TEST_PAYMENTS !== 'true') {
     problems.push(
-      'PAYMENT_PROVIDER=test is not allowed in production. For a demo or staging site only, set ALLOW_TEST_PAYMENTS=true',
+      'A test PAYMENT_PROVIDER is not allowed in production. For a demo or staging site only, set ALLOW_TEST_PAYMENTS=true',
     );
   }
 }
@@ -93,7 +102,7 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-if (isProduction && env.PAYMENT_PROVIDER === 'test') {
+if (isProduction && usesTestPayments) {
   console.warn('WARNING: test payments are switched on. No real money moves. Never use this with real customers.');
 }
 if (isProduction && env.STORAGE_DRIVER === 'local') {
@@ -129,6 +138,8 @@ export const config = {
   smtpUser: env.SMTP_USER,
   smtpPassword: env.SMTP_PASSWORD,
   paymentProvider: env.PAYMENT_PROVIDER,
+  paymentWebhookSecret: env.PAYMENT_WEBHOOK_SECRET,
+  paymentPendingMinutes: env.PAYMENT_PENDING_MINUTES,
   commissionBpsIndividual: env.COMMISSION_BPS_INDIVIDUAL,
   commissionBpsCompany: env.COMMISSION_BPS_COMPANY,
   bookingHoldMinutes: env.BOOKING_HOLD_MINUTES,
