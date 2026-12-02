@@ -1,0 +1,21 @@
+# Project: Via Nostra
+# File: .gitleaks.toml
+# Purpose: Settings for the secret scanner. It uses the standard rules, and ignores the
+#          files that are meant to hold example values, such as .env.example, because
+#          those never contain real secrets.
+
+title = "Via Nostra secret scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Example settings files and test values"
+paths = [
+  '''\.env\.example$''',
+  '''^backend/vitest\.config\.ts$''',
+  '''^docs/.*\.md$''',
+]
+
+# File: .gitleaks.toml
+# END OF FILE

@@ -1,0 +1,33 @@
+# Project: Via Nostra
+# File: .github/dependabot.yml
+# Purpose: Asks GitHub to propose package updates every week, one grouped proposal per
+#          folder, so security fixes arrive without anyone having to remember. Each
+#          proposal runs through the checks in ci.yml before it can be merged.
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      backend-packages:
+        patterns:
+          - "*"
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      frontend-packages:
+        patterns:
+          - "*"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+# File: .github/dependabot.yml
+# END OF FILE

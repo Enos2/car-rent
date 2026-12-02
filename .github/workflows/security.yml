@@ -1,0 +1,53 @@
+# Project: Via Nostra
+# File: .github/workflows/security.yml
+# Purpose: Security checks, run on every push and once a week: it looks for passwords
+#          and keys committed by mistake, and for known security holes in the packages
+#          the backend and the website use. A red cross means fix it before deploying.
+
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: Look for committed secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan the whole history for passwords and keys
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  dependencies:
+    name: Check packages for known holes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        folder: [backend, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit the packages that run in production
+        run: npm audit --omit=dev --audit-level=high
+
+# File: .github/workflows/security.yml
+# END OF FILE

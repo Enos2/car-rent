@@ -150,7 +150,7 @@ let requestCounter = 0;
 export async function api(
   app: FastifyInstance,
   options: {
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
     url: string;
     token?: string;
     body?: unknown;

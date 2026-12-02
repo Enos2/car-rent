@@ -1,10 +1,13 @@
 // Project: Via Nostra
 // File: backend/src/health/routes.ts
-// Purpose: Provides GET /health so we (and later our hosting service) can confirm
-//          that the API and its database are running.
+// Purpose: Provides GET /health (is the server running and can it reach the database)
+//          and GET /ready (is it ready to receive customers: the database answers and
+//          every database change is applied), so a hosting service can start, stop and
+//          replace copies of the server safely. Neither gives away any settings.
 
 import type { FastifyInstance } from 'fastify';
 import { pool } from '../db.js';
+import { checkReadiness } from './ready.js';
 
 export async function healthRoutes(app: FastifyInstance): Promise<void> {
   app.get('/health', async (_request, reply) => {
@@ -23,6 +26,11 @@ export async function healthRoutes(app: FastifyInstance): Promise<void> {
       database,
       time: new Date().toISOString(),
     });
+  });
+
+  app.get('/ready', async (_request, reply) => {
+    const report = await checkReadiness();
+    return reply.code(report.ready ? 200 : 503).send(report);
   });
 }
 

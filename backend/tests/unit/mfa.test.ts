@@ -47,7 +47,7 @@ describe('base32', () => {
   it('matches the known encoding and decodes it back', () => {
     expect(base32Encode(RFC_SECRET)).toBe(RFC_BASE32);
     expect(base32Decode(RFC_BASE32).equals(RFC_SECRET)).toBe(true);
-    expect(base32Decode('gezd gndv-gy3t qojq gezd gnbv gy3t qojq').equals(RFC_SECRET)).toBe(true);
+    expect(base32Decode('gezd gnbv-gy3t qojq gezd gnbv gy3t qojq').equals(RFC_SECRET)).toBe(true);
   });
 
   it('round-trips random secrets and rejects bad characters', () => {

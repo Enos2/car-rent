@@ -1,8 +1,9 @@
 # Project: Via Nostra
 # File: .github/workflows/ci.yml
 # Purpose: Runs on every push to GitHub: checks the backend and the website for
-#          mistakes, runs all the automated tests against a throwaway Postgres
-#          database, and makes sure the website builds.
+#          mistakes, runs all the automated tests (the database tests use a throwaway
+#          Postgres), and makes sure both apps build for production. A red cross means
+#          do not deploy.
 
 name: CI
 
@@ -11,9 +12,18 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   backend:
+    name: Backend checks and tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -44,9 +54,13 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/vianostra_test
           TEST_DATABASE_SSL: "false"
+      - name: Build for production
+        run: npm run build
 
   frontend:
+    name: Website checks and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
