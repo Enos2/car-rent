@@ -1,8 +1,9 @@
 // Project: Via Nostra
 // File: frontend/app/actions.ts
 // Purpose: The server-side logic behind the sign-up, login and logout forms. It talks
-//          to the backend and stores the login token in a secure cookie. Sign-up
-//          requires accepting the terms and conditions.
+//          to the backend and stores the login token in a secure cookie. Login has
+//          two steps when the person uses two-factor login: the password, then the
+//          code. Sign-up requires accepting the terms and conditions.
 
 'use server';
 
@@ -16,6 +17,7 @@ export type FormState =
       message?: string;
       fieldErrors?: Record<string, string>;
       values?: Record<string, string>;
+      mfaToken?: string;
     }
   | undefined;
 
@@ -43,13 +45,39 @@ export async function loginAction(
   formData: FormData,
 ): Promise<FormState> {
   const email = text(formData, 'email');
-  const result = await apiRequest<AuthResponse>('/auth/login', {
-    method: 'POST',
-    body: { email, password: text(formData, 'password') },
-  });
+  const result = await apiRequest<AuthResponse | { mfaRequired: true; mfaToken: string }>(
+    '/auth/login',
+    {
+      method: 'POST',
+      body: { email, password: text(formData, 'password') },
+    },
+  );
 
   if (!result.ok) {
     return toFormState(result.error, { email });
+  }
+  if ('mfaRequired' in result.data) {
+    return { mfaToken: result.data.mfaToken, values: { email } };
+  }
+
+  await setSession(result.data.accessToken, result.data.expiresInSeconds);
+  redirect('/account');
+}
+
+// The second step of login: the code from the authenticator app, or a recovery code.
+export async function mfaLoginAction(
+  _previous: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const mfaToken = text(formData, 'mfaToken');
+  const result = await apiRequest<AuthResponse>('/auth/mfa/verify', {
+    method: 'POST',
+    body: { mfaToken, code: text(formData, 'code').trim() },
+  });
+
+  if (!result.ok) {
+    const expired = result.status === 401 && result.error.message.toLowerCase().includes('expired');
+    return expired ? { message: result.error.message } : { mfaToken, message: result.error.message };
   }
 
   await setSession(result.data.accessToken, result.data.expiresInSeconds);

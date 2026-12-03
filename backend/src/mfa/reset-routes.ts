@@ -1,146 +1,215 @@
 // Project: Via Nostra
-// File: backend/src/mfa/reset.ts
-// Purpose: The database work for resetting two-factor login for someone who lost their
-//          phone: filing a request, listing requests, and approving or rejecting one. A
-//          request lasts 3 days. Approving turns off the person's two-factor login and
-//          ends their sessions, all in one step so it cannot be half done.
+// File: backend/src/mfa/reset-routes.ts
+// Purpose: The web addresses for resetting two-factor login after a lost phone. Someone
+//          who typed the right password can ask for a reset (this needs the login
+//          attempt they are in the middle of). A different super admin approves or
+//          rejects it; nobody can approve their own request, and approving needs the
+//          person's email typed in as a double check.
 
-import { pool } from '../db.js';
-import { isUniqueViolation } from '../http.js';
-import type { UserRole } from '../users/repository.js';
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { recordAudit } from '../audit/audit.js';
+import { currentAccount, requirePermission } from '../auth/guards.js';
+import {
+  idParamSchema,
+  paginationSchema,
+  sendError,
+  sendValidationError,
+} from '../http.js';
+import { notify, notifyMany } from '../notifications/service.js';
+import { findUserById } from '../users/repository.js';
+import { getOpenChallenge } from './repository.js';
+import {
+  approveReset,
+  createResetRequest,
+  getResetRequest,
+  listResetRequests,
+  listSuperAdminIds,
+  rejectReset,
+} from './reset.js';
 
-export const RESET_REQUEST_DAYS = 3;
+const lostSchema = z.strictObject({
+  mfaToken: z.string().min(20).max(100),
+  note: z.string().trim().max(300).optional(),
+});
 
-export type ResetStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+const listSchema = paginationSchema.extend({
+  status: z.enum(['pending', 'approved', 'rejected', 'expired']).default('pending'),
+});
 
-export type ResetRequest = {
-  id: string;
-  userId: string;
-  status: ResetStatus;
-  note: string | null;
-  decisionNote: string | null;
-  createdAt: Date;
-  decidedAt: Date | null;
-  email: string;
-  fullName: string;
-  roles: UserRole[];
-};
+const approveSchema = z.strictObject({
+  confirmEmail: z.string().trim().toLowerCase().max(255),
+});
 
-const COLUMNS = `
-  r.id, r.user_id AS "userId", r.status::text AS status, r.note,
-  r.decision_note AS "decisionNote", r.created_at AS "createdAt", r.decided_at AS "decidedAt",
-  u.email, u.full_name AS "fullName", u.roles
-`;
-const FROM = `FROM mfa_reset_requests r JOIN users u ON u.id = r.user_id`;
-const CUTOFF = `now() - make_interval(days => ${RESET_REQUEST_DAYS})`;
+const rejectSchema = z.strictObject({ reason: z.string().trim().min(5).max(500) });
 
-export async function createResetRequest(
-  userId: string,
-  note: string | null,
-): Promise<'created' | 'already_pending'> {
-  await pool.query(
-    `UPDATE mfa_reset_requests SET status = 'expired', decided_at = now()
-     WHERE user_id = $1 AND status = 'pending' AND created_at <= ${CUTOFF}`,
-    [userId],
+export async function mfaResetRoutes(app: FastifyInstance): Promise<void> {
+  // Public, but only works in the middle of a login whose password was right.
+  app.post(
+    '/auth/mfa/lost',
+    { config: { rateLimit: { max: 3, timeWindow: '1 hour' } } },
+    async (request, reply) => {
+      const body = lostSchema.safeParse(request.body);
+      if (!body.success) {
+        return sendValidationError(reply, body.error);
+      }
+      const challenge = await getOpenChallenge(body.data.mfaToken);
+      if (!challenge) {
+        return sendError(reply, 401, 'Unauthorized', 'This login attempt expired. Please log in again');
+      }
+      const person = await findUserById(challenge.userId);
+      if (!person || !person.isActive) {
+        return sendError(reply, 401, 'Unauthorized', 'This login attempt expired. Please log in again');
+      }
+
+      const outcome = await createResetRequest(person.id, body.data.note ? body.data.note : null);
+      if (outcome === 'created') {
+        const admins = await listSuperAdminIds(person.id);
+        await notifyMany(
+          admins.map((userId) => ({
+            userId,
+            kind: 'security',
+            title: 'Someone asked to reset their two-factor login',
+            body: `${person.fullName} (${person.email}) lost their phone and recovery codes. Check with them by phone or in person before you approve.`,
+            link: '/admin/mfa-requests',
+          })),
+        );
+        await notify({
+          userId: person.id,
+          kind: 'security',
+          title: 'We received your request',
+          body: 'A super admin must approve your two-factor reset. If this was not you, change your password at once.',
+          link: '/account/security',
+        });
+        await recordAudit({
+          actorId: person.id,
+          action: 'account.mfa_reset_requested',
+          entityType: 'user',
+          entityId: person.id,
+          ip: request.ip,
+        });
+      }
+      // The same answer either way, so nothing leaks about earlier requests.
+      return { ok: true };
+    },
   );
-  try {
-    await pool.query(`INSERT INTO mfa_reset_requests (user_id, note) VALUES ($1, $2)`, [userId, note]);
-    return 'created';
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      return 'already_pending';
+
+  app.get('/admin/mfa-requests', { preHandler: requirePermission('staff.manage') }, async (request, reply) => {
+    const query = listSchema.safeParse(request.query);
+    if (!query.success) {
+      return sendValidationError(reply, query.error);
     }
-    throw error;
-  }
-}
+    const { items, total } = await listResetRequests(query.data.status, query.data.limit, query.data.offset);
+    return {
+      items: items.map((item) => ({
+        id: item.id,
+        userId: item.userId,
+        email: item.email,
+        fullName: item.fullName,
+        roles: item.roles,
+        note: item.note,
+        status: item.status,
+        decisionNote: item.decisionNote,
+        createdAt: item.createdAt,
+        decidedAt: item.decidedAt,
+      })),
+      total,
+      limit: query.data.limit,
+      offset: query.data.offset,
+    };
+  });
 
-export async function getResetRequest(id: string): Promise<ResetRequest | null> {
-  const result = await pool.query<ResetRequest>(`SELECT ${COLUMNS} ${FROM} WHERE r.id = $1`, [id]);
-  return result.rows[0] ?? null;
-}
+  app.post(
+    '/admin/mfa-requests/:id/approve',
+    { preHandler: requirePermission('staff.manage'), config: { rateLimit: { max: 10, timeWindow: '15 minutes' } } },
+    async (request, reply) => {
+      const params = idParamSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendValidationError(reply, params.error);
+      }
+      const body = approveSchema.safeParse(request.body);
+      if (!body.success) {
+        return sendValidationError(reply, body.error);
+      }
+      const actor = currentAccount(request);
+      const found = await getResetRequest(params.data.id);
+      if (!found) {
+        return sendError(reply, 404, 'Not Found', 'Request not found');
+      }
+      if (found.userId === actor.id) {
+        return sendError(reply, 403, 'Forbidden', 'You cannot approve your own request');
+      }
+      if (found.email.toLowerCase() !== body.data.confirmEmail) {
+        return sendError(reply, 400, 'Bad Request', 'The email you typed does not match this request');
+      }
 
-export async function listResetRequests(
-  status: ResetStatus,
-  limit: number,
-  offset: number,
-): Promise<{ items: ResetRequest[]; total: number }> {
-  const condition = {
-    pending: `r.status = 'pending' AND r.created_at > ${CUTOFF}`,
-    expired: `(r.status = 'expired' OR (r.status = 'pending' AND r.created_at <= ${CUTOFF}))`,
-    approved: `r.status = 'approved'`,
-    rejected: `r.status = 'rejected'`,
-  }[status];
-
-  const total = await pool.query<{ count: number }>(
-    `SELECT count(*)::int AS count ${FROM} WHERE ${condition}`,
+      const userId = await approveReset(found.id, actor.id);
+      if (!userId) {
+        return sendError(reply, 409, 'Conflict', 'This request was already decided or has expired');
+      }
+      await recordAudit({
+        actorId: actor.id,
+        action: 'account.mfa_reset_approved',
+        entityType: 'user',
+        entityId: userId,
+        metadata: { requestId: found.id },
+        ip: request.ip,
+      });
+      await notify({
+        userId,
+        kind: 'security',
+        title: 'Two-factor login was reset',
+        body: `${actor.fullName} reset your two-factor login after your request. Log in and set it up again. If you did not ask for this, change your password at once.`,
+        link: '/account/security',
+      });
+      return { ok: true };
+    },
   );
-  const items = await pool.query<ResetRequest>(
-    `SELECT ${COLUMNS} ${FROM} WHERE ${condition}
-     ORDER BY r.created_at DESC LIMIT $1 OFFSET $2`,
-    [limit, offset],
+
+  app.post(
+    '/admin/mfa-requests/:id/reject',
+    { preHandler: requirePermission('staff.manage') },
+    async (request, reply) => {
+      const params = idParamSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendValidationError(reply, params.error);
+      }
+      const body = rejectSchema.safeParse(request.body);
+      if (!body.success) {
+        return sendValidationError(reply, body.error);
+      }
+      const actor = currentAccount(request);
+      const found = await getResetRequest(params.data.id);
+      if (!found) {
+        return sendError(reply, 404, 'Not Found', 'Request not found');
+      }
+      if (found.userId === actor.id) {
+        return sendError(reply, 403, 'Forbidden', 'You cannot decide your own request');
+      }
+
+      const userId = await rejectReset(found.id, actor.id, body.data.reason);
+      if (!userId) {
+        return sendError(reply, 409, 'Conflict', 'This request was already decided or has expired');
+      }
+      await recordAudit({
+        actorId: actor.id,
+        action: 'account.mfa_reset_rejected',
+        entityType: 'user',
+        entityId: userId,
+        metadata: { requestId: found.id, reason: body.data.reason },
+        ip: request.ip,
+      });
+      await notify({
+        userId,
+        kind: 'security',
+        title: 'Your two-factor reset request was declined',
+        body: `${body.data.reason}. If this was not you, change your password at once.`,
+        link: '/account/security',
+      });
+      return { ok: true };
+    },
   );
-  return { items: items.rows, total: total.rows[0]?.count ?? 0 };
 }
 
-export async function listSuperAdminIds(excludeUserId: string): Promise<string[]> {
-  const result = await pool.query<{ id: string }>(
-    `SELECT id FROM users WHERE is_active = true AND 'super_admin' = ANY(roles) AND id <> $1`,
-    [excludeUserId],
-  );
-  return result.rows.map((row) => row.id);
-}
-
-// Approves a waiting request and turns off the person's two-factor login in one step.
-// Returns the person's id, or null when the request is no longer waiting or has expired.
-export async function approveReset(id: string, deciderId: string): Promise<string | null> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const claimed = await client.query<{ userId: string }>(
-      `UPDATE mfa_reset_requests
-       SET status = 'approved', decided_by = $2, decided_at = now()
-       WHERE id = $1 AND status = 'pending' AND created_at > ${CUTOFF}
-       RETURNING user_id AS "userId"`,
-      [id, deciderId],
-    );
-    const userId = claimed.rows[0]?.userId;
-    if (!userId) {
-      await client.query('ROLLBACK');
-      return null;
-    }
-    await client.query(
-      `UPDATE users
-       SET totp_secret_enc = NULL, totp_enabled_at = NULL, totp_last_step = NULL,
-           password_changed_at = $2, updated_at = now()
-       WHERE id = $1`,
-      [userId, new Date()],
-    );
-    await client.query(`DELETE FROM mfa_recovery_codes WHERE user_id = $1`, [userId]);
-    await client.query(`DELETE FROM mfa_challenges WHERE user_id = $1`, [userId]);
-    await client.query('COMMIT');
-    return userId;
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-export async function rejectReset(
-  id: string,
-  deciderId: string,
-  reason: string,
-): Promise<string | null> {
-  const result = await pool.query<{ userId: string }>(
-    `UPDATE mfa_reset_requests
-     SET status = 'rejected', decided_by = $2, decided_at = now(), decision_note = $3
-     WHERE id = $1 AND status = 'pending' AND created_at > ${CUTOFF}
-     RETURNING user_id AS "userId"`,
-    [id, deciderId, reason],
-  );
-  return result.rows[0]?.userId ?? null;
-}
-
-// File: backend/src/mfa/reset.ts
+// File: backend/src/mfa/reset-routes.ts
 // END OF FILE
