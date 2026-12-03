@@ -14,6 +14,7 @@ import type { FastifyError, FastifyInstance } from 'fastify';
 import { accountRoutes } from './accounts/routes.js';
 import { adminUserRoutes } from './admin/users.routes.js';
 import { analyticsRoutes } from './analytics/routes.js';
+import { sessionRoutes } from './auth/device-session-routes.js';
 import { currentAccount, requireUser } from './auth/guards.js';
 import { authRoutes } from './auth/routes.js';
 import { adminBookingRoutes } from './bookings/admin.routes.js';
@@ -103,6 +104,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(healthRoutes, { prefix: '/api/v1' });
   await app.register(authRoutes, { prefix: '/api/v1' });
+  await app.register(sessionRoutes, { prefix: '/api/v1' });
   await app.register(accountRoutes, { prefix: '/api/v1' });
   await app.register(mfaRoutes, { prefix: '/api/v1' });
   await app.register(mfaResetRoutes, { prefix: '/api/v1' });

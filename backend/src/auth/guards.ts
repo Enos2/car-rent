@@ -1,16 +1,17 @@
 // Project: Via Nostra
 // File: backend/src/auth/guards.ts
 // Purpose: The login and permission checks for routes. requireUser needs any
-//          logged-in active user whose session has not been ended; requirePermission
-//          also needs a staff permission, and, where required, two-factor login. The
-//          user is read fresh from the database, so role changes and password changes
-//          apply at once.
+//          logged-in active user whose session has not been ended (a password change,
+//          a "log out everywhere" or ending that device); requirePermission also needs
+//          a staff permission, and, where required, two-factor login. The user is read
+//          fresh from the database, so role changes and password changes apply at once.
 
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { mfaRequiredFor } from '../mfa/policy.js';
 import { getMfaState } from '../mfa/repository.js';
 import { findUserById } from '../users/repository.js';
 import type { User } from '../users/repository.js';
+import { checkSession } from './device-sessions.js';
 import { hasPermission } from './permissions.js';
 import type { Permission } from './permissions.js';
 
@@ -46,9 +47,18 @@ export async function requireUser(
   }
 
   // A token issued before the last password change or "log out everywhere" is ended.
-  // (Compared in whole seconds, so a token from the very same second survives.)
+  // (Compared in whole seconds, so a token from the very same second survives; app
+  // logins are also ended by the session check below, which has no such gap.)
   const issuedAt = request.user.iat ?? 0;
   if (user.passwordChangedAt && issuedAt < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+    return reply
+      .code(401)
+      .send({ error: 'Unauthorized', message: 'Your session has ended. Please log in again' });
+  }
+
+  // An app login belongs to a device session that can be ended on its own.
+  const sessionId = request.user.sid;
+  if (sessionId && !(await checkSession(sessionId, user.id))) {
     return reply
       .code(401)
       .send({ error: 'Unauthorized', message: 'Your session has ended. Please log in again' });

@@ -1,15 +1,16 @@
 // Project: Via Nostra
 // File: backend/src/auth/authenticate.ts
-// Purpose: The login check. Put requireAuth in front of any route that needs a
-//          logged-in user; it rejects requests without a valid token.
+// Purpose: Describes what a login token carries (the person, when it was issued and when
+//          it ends, and for app logins the session it belongs to) and a simple login
+//          check for routes that only need a valid token.
 
 import '@fastify/jwt';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
-    payload: { sub: string; exp?: number; iat?: number };
-    user: { sub: string; exp?: number; iat?: number };
+    payload: { sub: string; exp?: number; iat?: number; sid?: string };
+    user: { sub: string; exp?: number; iat?: number; sid?: string };
   }
 }
 

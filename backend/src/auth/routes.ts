@@ -5,7 +5,8 @@
 //          /auth/me. Sign-up records the accepted terms and sends the email
 //          confirmation link. Five wrong passwords lock an account for 15 minutes.
 //          With two-factor login on, a correct password only starts a short challenge;
-//          the login is given after the code.
+//          the login is given after the code. A phone that says which device it is
+//          also gets a refresh token, which keeps it logged in.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -31,10 +32,12 @@ import {
   recordFailedLogin,
 } from '../users/repository.js';
 import type { User } from '../users/repository.js';
+import { createSession } from './device-sessions.js';
+import type { Device } from './device-sessions.js';
 import { currentAccount, requireUser } from './guards.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { permissionsFor } from './permissions.js';
-import { loginSchema, registerSchema } from './schemas.js';
+import { deviceSchema, loginSchema, registerSchema } from './schemas.js';
 import { signSession } from './session.js';
 
 const MAX_FAILED_LOGINS = 5;
@@ -43,6 +46,7 @@ const LOCK_MINUTES = 15;
 const mfaVerifySchema = z.strictObject({
   mfaToken: z.string().min(20).max(100),
   code: z.string().trim().min(6).max(14),
+  device: deviceSchema.optional(),
 });
 
 // Used so a login for an unknown email takes as long as a real one.
@@ -67,8 +71,25 @@ async function toPublicUser(user: User) {
   };
 }
 
-async function sessionFor(app: FastifyInstance, user: User) {
-  return { ...signSession(app, user.id), user: await toPublicUser(user) };
+// The website sends no device and gets a plain login token. A phone says which device it
+// is, and also gets a session and a refresh token, so it can stay logged in.
+async function sessionFor(
+  app: FastifyInstance,
+  user: User,
+  device: Device | undefined,
+  ip: string,
+) {
+  const publicUser = await toPublicUser(user);
+  if (!device) {
+    return { ...signSession(app, user.id), user: publicUser };
+  }
+  const created = await createSession(user.id, device, ip);
+  return {
+    ...signSession(app, user.id, created.sessionId),
+    refreshToken: created.refreshToken,
+    sessionId: created.sessionId,
+    user: publicUser,
+  };
 }
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -96,7 +117,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         const token = await issueToken(user.id, 'email_verify');
         await sendEmail(verifyEmailMessage(user.email, user.fullName, token));
 
-        return reply.code(201).send(await sessionFor(app, user));
+        return reply.code(201).send(await sessionFor(app, user, input.device, request.ip));
       } catch (error) {
         if (isUniqueViolation(error)) {
           return reply.code(409).send({
@@ -149,7 +170,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       if ((await getMfaState(user.id)).enabled) {
         return { mfaRequired: true, mfaToken: await createChallenge(user.id) };
       }
-      return sessionFor(app, user);
+      return sessionFor(app, user, parsed.data.device, request.ip);
     },
   );
 
@@ -176,7 +197,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         return sendError(reply, 401, 'Unauthorized', 'That code is not correct');
       }
       await closeChallenge(challenge.id);
-      return sessionFor(app, user);
+      return sessionFor(app, user, parsed.data.device, request.ip);
     },
   );
 
