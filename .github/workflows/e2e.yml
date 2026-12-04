@@ -1,0 +1,128 @@
+# Project: Via Nostra
+# File: .github/workflows/e2e.yml
+# Purpose: Runs the browser tests on GitHub on every push: it starts a throwaway Postgres,
+#          builds and starts the API and the website, loads the demo data, then drives a
+#          real browser through the site. If a test fails, the screenshots and traces are
+#          kept for a week so they can be downloaded from the run page. The secrets below
+#          exist only for this run and protect nothing.
+
+name: Browser tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: vianostra_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/vianostra_e2e
+      DATABASE_SSL: "false"
+      JWT_SECRET: ci-only-secret-for-browser-tests-0123456789abcdef
+      CORS_ORIGIN: http://localhost:3000
+      APP_URL: http://localhost:3000
+      STAFF_MFA: optional
+      PAYMENT_PROVIDER: test
+      API_URL: http://127.0.0.1:3001/api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the API, build it and start it
+        working-directory: backend
+        run: |
+          npm ci
+          npm run build
+          nohup node dist/server.js > ../api.log 2>&1 &
+
+      - name: Wait until the API is ready
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3001/api/v1/ready > /dev/null; then
+              echo "The API is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The API did not become ready"
+          cat api.log
+          exit 1
+
+      - name: Load the demo data
+        working-directory: backend
+        run: npm run seed
+
+      - name: Install the website, build it and start it
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          nohup npm run start -- -p 3000 > ../web.log 2>&1 &
+
+      - name: Wait until the website is ready
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:3000 > /dev/null; then
+              echo "The website is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The website did not start"
+          cat web.log
+          exit 1
+
+      - name: Install the browser tests and the browser
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Check the browser tests for mistakes
+        working-directory: e2e
+        run: npm run typecheck
+
+      - name: Run the browser tests
+        working-directory: e2e
+        run: npm test
+
+      - name: Keep the screenshots and traces of a failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            api.log
+            web.log
+          retention-days: 7
+
+# File: .github/workflows/e2e.yml
+# END OF FILE

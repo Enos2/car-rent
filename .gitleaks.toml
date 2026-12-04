@@ -1,8 +1,8 @@
 # Project: Via Nostra
 # File: .gitleaks.toml
 # Purpose: Settings for the secret scanner. It uses the standard rules, and ignores the
-#          files that are meant to hold example values, such as .env.example, because
-#          those never contain real secrets.
+#          files that are meant to hold example or throwaway values, such as .env.example
+#          and the browser-test workflow, because those never contain real secrets.
 
 title = "Via Nostra secret scan"
 
@@ -10,10 +10,11 @@ title = "Via Nostra secret scan"
 useDefault = true
 
 [allowlist]
-description = "Example settings files and test values"
+description = "Example settings files, test values and throwaway CI values"
 paths = [
   '''\.env\.example$''',
   '''^backend/vitest\.config\.ts$''',
+  '''^\.github/workflows/e2e\.yml$''',
   '''^docs/.*\.md$''',
 ]
 
