@@ -1,0 +1,152 @@
+// Project: Via Nostra
+// File: mobile/src/screens/CarScreen.tsx
+// Purpose: One car: its photos, facts and description, the dates when it is already
+//          booked, and a booking box with the price. Booking starts a held reservation
+//          and opens the booking screen, where the person pays.
+
+import { useEffect, useState } from 'react';
+import { Image, ScrollView, Text, View } from 'react-native';
+import { describeError, request } from '../api';
+import { API_URL } from '../config';
+import { DATE_PATTERN, daysBetween, formatDate, formatMoney } from '../format';
+import { useNav } from '../nav';
+import { colors } from '../theme';
+import type { CarDetail } from '../types';
+import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '../ui';
+
+type Blocked = { startDate: string; endDate: string };
+
+export default function CarScreen({ id, start: initialStart, end: initialEnd }: { id: string; start?: string; end?: string }) {
+  const nav = useNav();
+  const [detail, setDetail] = useState<CarDetail | null>(null);
+  const [blocked, setBlocked] = useState<Blocked[]>([]);
+  const [error, setError] = useState('');
+  const [start, setStart] = useState(initialStart ?? '');
+  const [end, setEnd] = useState(initialEnd ?? '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [car, availability] = await Promise.all([
+        request<CarDetail>(`/cars/${encodeURIComponent(id)}`, { auth: false }),
+        request<{ blocked: Blocked[] }>(`/cars/${encodeURIComponent(id)}/availability`, { auth: false }),
+      ]);
+      if (!alive) {
+        return;
+      }
+      if (!car.ok) {
+        setError(describeError(car.error));
+        return;
+      }
+      setDetail(car.data);
+      if (availability.ok) {
+        setBlocked(availability.data.blocked);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+
+  if (error) {
+    return <View style={{ padding: 16 }}><Message text={error} tone="error" /></View>;
+  }
+  if (!detail) {
+    return <Spinner />;
+  }
+
+  const { car, photos } = detail;
+  const validDates = DATE_PATTERN.test(start) && DATE_PATTERN.test(end) && end > start;
+  const days = validDates ? daysBetween(start, end) : 0;
+  const lengthOk = days >= car.minRentalDays && days <= car.maxRentalDays;
+  const clash = validDates && blocked.some((range) => range.startDate < end && start < range.endDate);
+  const subtotal = car.dailyPriceMinor * days;
+
+  async function book() {
+    setBusy(true);
+    setMessage('');
+    const result = await request<{ booking: { id: string } }>('/bookings', {
+      method: 'POST',
+      body: { carId: car.id, startDate: start, endDate: end },
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setMessage(describeError(result.error));
+      return;
+    }
+    nav.replace({ name: 'booking', id: result.data.booking.id });
+  }
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      {photos.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+          {photos.map((photo) => (
+            <Image
+              key={photo.id}
+              source={{ uri: `${API_URL}/cars/${car.id}/photos/${photo.id}` }}
+              style={{ width: 300, height: 190, borderRadius: 12, marginRight: 10, backgroundColor: colors.border }}
+              resizeMode="cover"
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+
+      <Heading>
+        {car.year} {car.make} {car.model}
+      </Heading>
+      <Muted>
+        Pick up and return at {car.hub.name}, {car.hub.city}
+      </Muted>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 10 }}>
+        <Badge text={`${car.seats} seats`} />
+        <Badge text={car.transmission} />
+        <Badge text={car.fuelType} />
+        <Badge text={`${car.owner.accountType === 'company' ? 'Company' : 'Owner'}: ${car.owner.displayName}`} tone="ok" />
+      </View>
+      {car.description ? <Text style={{ color: colors.text, marginBottom: 12 }}>{car.description}</Text> : null}
+
+      <Card>
+        <Text style={{ fontSize: 20, fontWeight: '800', color: colors.text }}>
+          {formatMoney(car.dailyPriceMinor, car.currency)} <Text style={{ fontSize: 14, fontWeight: '400' }}>/ day</Text>
+        </Text>
+        <Muted>Refundable deposit {formatMoney(car.depositMinor, car.currency)}</Muted>
+        <View style={{ height: 12 }} />
+        <Input label="Pick-up date" value={start} onChangeText={setStart} placeholder="2026-12-24" autoCorrect={false} />
+        <Input label="Return date" value={end} onChangeText={setEnd} placeholder="2026-12-27" autoCorrect={false} />
+        <Muted>Rent for {car.minRentalDays} to {car.maxRentalDays} days.</Muted>
+        <View style={{ height: 10 }} />
+
+        {validDates && clash ? <Message text="This car is not free on those dates." tone="error" /> : null}
+        {validDates && !lengthOk ? (
+          <Message text={`This car can be rented for ${car.minRentalDays} to ${car.maxRentalDays} days.`} tone="info" />
+        ) : null}
+        {validDates && lengthOk && !clash ? (
+          <Message
+            text={`${days} ${days === 1 ? 'day' : 'days'}: ${formatMoney(subtotal, car.currency)} + deposit ${formatMoney(car.depositMinor, car.currency)} = ${formatMoney(subtotal + car.depositMinor, car.currency)}`}
+            tone="ok"
+          />
+        ) : null}
+        <Message text={message} tone="error" />
+        <Button title="Book this car" loading={busy} disabled={!validDates || !lengthOk || clash} onPress={() => void book()} />
+        <Muted>You pay on the next screen. The car is held for you while you pay. You must be verified on the website to book.</Muted>
+      </Card>
+
+      {blocked.length > 0 ? (
+        <Card>
+          <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 6 }}>Already booked</Text>
+          {blocked.map((range) => (
+            <Muted key={`${range.startDate}-${range.endDate}`}>
+              {formatDate(range.startDate)} to {formatDate(range.endDate)}
+            </Muted>
+          ))}
+        </Card>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+// File: mobile/src/screens/CarScreen.tsx
+// END OF FILE

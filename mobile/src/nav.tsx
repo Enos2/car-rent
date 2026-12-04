@@ -1,0 +1,69 @@
+// Project: Via Nostra
+// File: mobile/src/nav.tsx
+// Purpose: A small navigator: it keeps a stack of screens, lets a screen open another
+//          one or go back, switches between the three tabs, and makes the Android back
+//          button go back one screen.
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { BackHandler } from 'react-native';
+
+export type Tab = 'cars' | 'bookings' | 'account';
+
+export type Route =
+  | { name: 'cars' }
+  | { name: 'car'; id: string; start?: string; end?: string }
+  | { name: 'bookings' }
+  | { name: 'booking'; id: string }
+  | { name: 'account' };
+
+type Nav = {
+  route: Route;
+  canGoBack: boolean;
+  push: (route: Route) => void;
+  replace: (route: Route) => void;
+  back: () => void;
+  goTab: (tab: Tab) => void;
+};
+
+const NavContext = createContext<Nav | null>(null);
+
+export function NavProvider({ children }: { children: ReactNode }) {
+  const [stack, setStack] = useState<Route[]>([{ name: 'cars' }]);
+
+  const push = useCallback((route: Route) => setStack((current) => [...current, route]), []);
+  const replace = useCallback(
+    (route: Route) => setStack((current) => [...current.slice(0, -1), route]),
+    [],
+  );
+  const back = useCallback(() => setStack((current) => (current.length > 1 ? current.slice(0, -1) : current)), []);
+  const goTab = useCallback((tab: Tab) => setStack([{ name: tab }]), []);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (stack.length > 1) {
+        back();
+        return true;
+      }
+      return false;
+    });
+    return () => subscription.remove();
+  }, [stack.length, back]);
+
+  const route = stack[stack.length - 1] ?? { name: 'cars' as const };
+  const value = useMemo(
+    () => ({ route, canGoBack: stack.length > 1, push, replace, back, goTab }),
+    [route, stack.length, push, replace, back, goTab],
+  );
+  return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
+}
+
+export function useNav(): Nav {
+  const nav = useContext(NavContext);
+  if (!nav) {
+    throw new Error('useNav must be used inside NavProvider');
+  }
+  return nav;
+}
+
+// File: mobile/src/nav.tsx
+// END OF FILE
