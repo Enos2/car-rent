@@ -2,34 +2,95 @@
 // File: mobile/App.tsx
 // Purpose: The start of the app: sets up the login and the navigation, shows the login
 //          screen to people who are not logged in, and otherwise the main screens with
-//          a header, a back button and the three tabs: Cars, Bookings and Account.
+//          a header (a back button and a bell with the number of unread notifications)
+//          and the tabs: Cars, Bookings, Owner (only for owners) and Account. Tapping a
+//          push notification opens the screen it is about.
 
+import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
-import { Pressable, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { request } from './src/api';
 import { NavProvider, useNav, type Tab } from './src/nav';
+import { linkToRoute } from './src/push';
 import AccountScreen from './src/screens/AccountScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import BookingScreen from './src/screens/BookingScreen';
 import BookingsScreen from './src/screens/BookingsScreen';
 import CarScreen from './src/screens/CarScreen';
 import CarsScreen from './src/screens/CarsScreen';
+import NotificationsScreen from './src/screens/NotificationsScreen';
+import OwnerScreen from './src/screens/OwnerScreen';
+import PromotionsScreen from './src/screens/PromotionsScreen';
 import { SessionProvider, useSession } from './src/session';
 import { colors } from './src/theme';
 import { Spinner } from './src/ui';
 
-const TABS: Array<{ tab: Tab; label: string }> = [
-  { tab: 'cars', label: 'Cars' },
-  { tab: 'bookings', label: 'Bookings' },
-  { tab: 'account', label: 'Account' },
-];
-
-function Shell() {
+function Shell({ isOwner }: { isOwner: boolean }) {
   const nav = useNav();
   const insets = useSafeAreaInsets();
-  const { route } = nav;
-  const activeTab: Tab = route.name === 'car' ? 'cars' : route.name === 'booking' ? 'bookings' : route.name;
-  const title = { cars: 'Cars', car: 'Car', bookings: 'My bookings', booking: 'Booking', account: 'Account' }[route.name];
+  const { route, push } = nav;
+  const [unread, setUnread] = useState(0);
+
+  const refreshUnread = useCallback(async () => {
+    const result = await request<{ count: number }>('/notifications/unread-count');
+    if (result.ok) {
+      setUnread(result.data.count);
+    }
+  }, []);
+
+  // Count again whenever another screen opens, and every 30 seconds.
+  useEffect(() => {
+    void refreshUnread();
+  }, [route.name, refreshUnread]);
+  useEffect(() => {
+    const timer = setInterval(() => void refreshUnread(), 30_000);
+    return () => clearInterval(timer);
+  }, [refreshUnread]);
+
+  // Tapping a push notification opens the screen it is about.
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return undefined;
+    }
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const link = response.notification.request.content.data?.link;
+      const target = typeof link === 'string' ? linkToRoute(link) : null;
+      if (target) {
+        push(target);
+      }
+    });
+    return () => subscription.remove();
+  }, [push]);
+
+  const tabs: Array<{ tab: Tab; label: string }> = [
+    { tab: 'cars', label: 'Cars' },
+    { tab: 'bookings', label: 'Bookings' },
+    ...(isOwner ? [{ tab: 'owner' as const, label: 'Owner' }] : []),
+    { tab: 'account', label: 'Account' },
+  ];
+
+  const activeTab: Tab | null =
+    route.name === 'car'
+      ? 'cars'
+      : route.name === 'booking'
+        ? 'bookings'
+        : route.name === 'promotions'
+          ? 'owner'
+          : route.name === 'notifications'
+            ? null
+            : route.name;
+  const title = {
+    cars: 'Cars',
+    car: 'Car',
+    bookings: 'My bookings',
+    booking: 'Booking',
+    owner: 'Owner',
+    promotions: 'Promotions',
+    notifications: 'Notifications',
+    account: 'Account',
+  }[route.name];
 
   let screen;
   switch (route.name) {
@@ -45,6 +106,15 @@ function Shell() {
     case 'booking':
       screen = <BookingScreen key={route.id} id={route.id} />;
       break;
+    case 'owner':
+      screen = <OwnerScreen />;
+      break;
+    case 'promotions':
+      screen = <PromotionsScreen />;
+      break;
+    case 'notifications':
+      screen = <NotificationsScreen onChanged={() => void refreshUnread()} />;
+      break;
     case 'account':
       screen = <AccountScreen />;
       break;
@@ -59,13 +129,36 @@ function Shell() {
             <Text style={{ color: colors.primary, fontSize: 16, fontWeight: '700' }}>‹ Back</Text>
           </Pressable>
         ) : null}
-        <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text }}>{title}</Text>
+        <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, flex: 1 }}>{title}</Text>
+        {route.name !== 'notifications' ? (
+          <Pressable onPress={() => push({ name: 'notifications' })} style={{ paddingLeft: 14 }}>
+            <Text style={{ fontSize: 20 }}>🔔</Text>
+            {unread > 0 ? (
+              <View
+                style={{
+                  position: 'absolute',
+                  top: -6,
+                  right: -8,
+                  minWidth: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  backgroundColor: colors.danger,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 4,
+                }}
+              >
+                <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>{unread > 99 ? '99+' : unread}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={{ flex: 1 }}>{screen}</View>
 
       <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surface, paddingBottom: insets.bottom }}>
-        {TABS.map(({ tab, label }) => (
+        {tabs.map(({ tab, label }) => (
           <Pressable key={tab} onPress={() => nav.goTab(tab)} style={{ flex: 1, alignItems: 'center', paddingVertical: 14 }}>
             <Text style={{ fontWeight: '700', color: tab === activeTab ? colors.primary : colors.muted }}>{label}</Text>
           </Pressable>
@@ -89,7 +182,7 @@ function Root() {
   }
   return (
     <NavProvider>
-      <Shell />
+      <Shell isOwner={user.roles.includes('owner')} />
     </NavProvider>
   );
 }

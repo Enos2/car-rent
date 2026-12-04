@@ -1,13 +1,14 @@
 // Project: Via Nostra
 // File: backend/src/notifications/service.ts
-// Purpose: Creates notifications. notify() saves one in the app and also emails it when
-//          the person wants that. notifyFromAudit() turns important staff actions
-//          (recorded in the audit log) into notifications for the people affected, so
-//          the staff code does not need to know about them. A notification can never
-//          make the action that caused it fail.
+// Purpose: Creates notifications. notify() saves one in the app, emails it when the
+//          person wants that, and pushes it to their phones. notifyFromAudit() turns
+//          important staff actions (recorded in the audit log) into notifications for
+//          the people affected, so the staff code does not need to know about them. A
+//          notification can never make the action that caused it fail.
 
 import type { AuditEntry } from '../audit/audit.js';
 import { pool } from '../db.js';
+import { pushNotification } from '../push/service.js';
 import { emailNotification } from './email.js';
 
 export type NotificationInput = {
@@ -34,6 +35,11 @@ export async function notifyMany(inputs: NotificationInput[]): Promise<void> {
       await emailNotification(input);
     } catch (error) {
       console.error('Could not email a notification:', error);
+    }
+    try {
+      await pushNotification(input);
+    } catch (error) {
+      console.error('Could not push a notification:', error);
     }
   }
 }

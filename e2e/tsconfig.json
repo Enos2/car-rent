@@ -1,0 +1,19 @@
+// Project: Via Nostra
+// File: e2e/tsconfig.json
+// Purpose: TypeScript settings used to check the browser tests for mistakes. Run with:
+//          npm run typecheck
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "types": ["node"]
+  },
+  "include": ["playwright.config.ts", "tests"]
+}
+// File: e2e/tsconfig.json
+// END OF FILE

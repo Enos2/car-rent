@@ -1,0 +1,11 @@
+# Project: Via Nostra
+# File: e2e/.gitignore
+# Purpose: Keeps installed packages and the test results (screenshots, traces and the
+#          HTML report) out of Git.
+
+node_modules
+test-results
+playwright-report
+
+# File: e2e/.gitignore
+# END OF FILE

@@ -2,11 +2,13 @@
 // File: mobile/src/session.tsx
 // Purpose: Knows who is logged in. It loads the saved login when the app opens, signs
 //          people up and in (with the two-factor code step), tells the API which device
-//          this is so the login can be listed and ended, and logs out.
+//          this is so the login can be listed and ended, and logs out (which also turns
+//          off push notifications for this phone).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import { clearTokens, describeError, loadTokens, request, saveTokens, setSignedOutHandler } from './api';
+import { disablePush } from './push';
 
 export type User = {
   id: string;
@@ -130,6 +132,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    await disablePush().catch(() => undefined);
     await request('/auth/logout', { method: 'POST' });
     await clearTokens();
     setUser(null);

@@ -1,19 +1,23 @@
 // Project: Via Nostra
 // File: mobile/src/nav.tsx
 // Purpose: A small navigator: it keeps a stack of screens, lets a screen open another
-//          one or go back, switches between the three tabs, and makes the Android back
+//          one or go back, switches between the tabs (Cars, Bookings, Owner for owners,
+//          and Account), opens the notification inbox, and makes the Android back
 //          button go back one screen.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BackHandler } from 'react-native';
 
-export type Tab = 'cars' | 'bookings' | 'account';
+export type Tab = 'cars' | 'bookings' | 'owner' | 'account';
 
 export type Route =
   | { name: 'cars' }
   | { name: 'car'; id: string; start?: string; end?: string }
   | { name: 'bookings' }
   | { name: 'booking'; id: string }
+  | { name: 'owner' }
+  | { name: 'promotions' }
+  | { name: 'notifications' }
   | { name: 'account' };
 
 type Nav = {
