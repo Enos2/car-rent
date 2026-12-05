@@ -1,18 +1,21 @@
 // Project: Via Nostra
 // File: backend/src/bookings/routes.ts
 // Purpose: The web addresses renters and owners use for bookings: see a car's blocked
-//          dates, book a car, pay (at once, or waiting for the payment provider to
-//          confirm), confirm that the car was received, cancel, and list or open their
-//          bookings. Renters never see the commission amounts. The other person is
-//          notified when a booking is paid, confirmed or cancelled.
+//          dates, book a car, pay (at once, or with M-Pesa and similar providers by
+//          starting a payment and waiting for the provider to confirm it), confirm that
+//          the car was received, cancel, and list or open their bookings. Renters never
+//          see the commission amounts. The other person is notified when a booking is
+//          paid, confirmed or cancelled.
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { z } from 'zod';
 import { currentAccount, requireUser } from '../auth/guards.js';
 import { config } from '../config.js';
 import { getHub } from '../hubs/repository.js';
 import { idParamSchema, sendError, sendValidationError } from '../http.js';
 import { notify } from '../notifications/service.js';
 import { getLatestAttempt, startAsyncPayment } from '../payments/attempts.js';
+import { PaymentInputError } from '../payments/errors.js';
 import { getPaymentProvider } from '../payments/provider.js';
 import {
   cancelBooking,
@@ -26,6 +29,9 @@ import {
 import type { BookingListItem, CreateOutcome } from './repository.js';
 import { MAX_ADVANCE_DAYS, addDaysIso, todayIso } from './rules.js';
 import { bookingListSchema, cancelSchema, createBookingSchema } from './schemas.js';
+
+// The phone a renter pays from (for M-Pesa). The provider checks it properly.
+const payBodySchema = z.strictObject({ phone: z.string().trim().max(20).optional() });
 
 function createFailure(
   reply: FastifyReply,
@@ -177,6 +183,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
         openingHours: hub.openingHours,
         contactPhone: hub.contactPhone,
       },
+      payment: { provider: getPaymentProvider().name },
       paymentAttempt: attempt && {
         reference: attempt.reference,
         status: attempt.status,
@@ -197,8 +204,13 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
       if (!params.success) {
         return sendValidationError(reply, params.error);
       }
+      const body = payBodySchema.safeParse(request.body ?? {});
+      if (!body.success) {
+        return sendValidationError(reply, body.error);
+      }
       const account = currentAccount(request);
       const provider = getPaymentProvider();
+      const phone = body.data.phone;
 
       // A provider that confirms later: start the payment and wait for its message.
       if (provider.asynchronous) {
@@ -208,8 +220,12 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
             bookingId: params.data.id,
             renterId: account.id,
             provider,
+            ...(phone ? { phone } : {}),
           });
         } catch (error) {
+          if (error instanceof PaymentInputError) {
+            return sendError(reply, 400, 'Bad Request', error.message);
+          }
           request.log.error(error);
           return sendError(
             reply,
@@ -237,6 +253,9 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
             checkoutUrl: started.attempt.checkoutUrl,
             payBefore: started.expiresAt,
             testMode: provider.name.startsWith('test'),
+            ...(provider.name === 'mpesa'
+              ? { instructions: 'Check your phone and enter your M-Pesa PIN to approve the payment.' }
+              : {}),
           },
         };
       }
@@ -287,7 +306,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
       userId: outcome.booking.ownerId,
       kind: 'booking',
       title: 'The renter confirmed receipt',
-      body: 'Your share of the rental was released. You can withdraw it from the payouts page.',
+      body: 'Your share of the rental was released. You can withdraw it from the payouts page, and your earnings statement is ready.',
       link: '/owner/payouts',
     });
     return { booking: renterView(outcome.booking) };

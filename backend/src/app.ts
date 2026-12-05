@@ -35,6 +35,7 @@ import { payoutRoutes } from './payouts/routes.js';
 import { postRoutes } from './posts/routes.js';
 import { promotionRoutes } from './promotions/routes.js';
 import { pushRoutes } from './push/routes.js';
+import { receiptRoutes } from './receipts/routes.js';
 import { reportRoutes } from './reports/routes.js';
 import { reviewRoutes } from './reviews/routes.js';
 import { verificationRoutes } from './verification/routes.js';
@@ -117,6 +118,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(publicCarRoutes, { prefix: '/api/v1' });
   await app.register(adminCarRoutes, { prefix: '/api/v1' });
   await app.register(bookingRoutes, { prefix: '/api/v1' });
+  await app.register(receiptRoutes, { prefix: '/api/v1' });
   await app.register(paymentRoutes, { prefix: '/api/v1' });
   await app.register(adminBookingRoutes, { prefix: '/api/v1' });
   await app.register(payoutRoutes, { prefix: '/api/v1' });

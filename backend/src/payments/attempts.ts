@@ -3,10 +3,11 @@
 // Purpose: Payments that the provider confirms later. startAsyncPayment begins one
 //          (and reuses a payment already under way, so a double click never charges
 //          twice). settlePayment handles the provider's answer exactly once: a good
-//          payment confirms the booking; a failed one tells the renter; a wrong amount
-//          is flagged for a person to check; and a payment that arrives too late (the
-//          booking expired, was cancelled, was taken by someone else or was already
-//          paid) is refunded in full. Every money movement is written to the ledger.
+//          payment confirms the booking and remembers the provider's transaction code;
+//          a failed one tells the renter; a wrong amount is flagged for a person to
+//          check; and a payment that arrives too late (the booking expired, was
+//          cancelled, was taken by someone else or was already paid) is refunded in
+//          full. Every money movement is written to the ledger.
 
 import type pg from 'pg';
 import { recordAudit } from '../audit/audit.js';
@@ -89,6 +90,7 @@ export async function startAsyncPayment(args: {
   bookingId: string;
   renterId: string;
   provider: PaymentProvider;
+  phone?: string;
 }): Promise<StartOutcome | null> {
   const client = await pool.connect();
   try {
@@ -143,12 +145,13 @@ export async function startAsyncPayment(args: {
       attemptId,
       amountMinor,
       currency: booking.currency,
+      ...(args.phone ? { phone: args.phone } : {}),
     });
 
     const updated = await client.query<PaymentAttempt>(
-      `UPDATE payment_attempts SET provider_reference = $2, checkout_url = $3
+      `UPDATE payment_attempts SET provider_reference = $2, checkout_url = $3, phone = $4
        WHERE id = $1 RETURNING ${ATTEMPT_COLUMNS}`,
-      [attemptId, started.reference, started.checkoutUrl],
+      [attemptId, started.reference, started.checkoutUrl, args.phone ?? null],
     );
     const attempt = updated.rows[0];
     if (!attempt) {
@@ -264,7 +267,7 @@ export async function settlePayment(
       result = 'failed';
     } else if (
       event.amountMinor !== attempt.amountMinor ||
-      event.currency !== attempt.currency ||
+      event.currency !== attempt.currency.trim() ||
       attempt.amountMinor !== total
     ) {
       // Money may have arrived in a different amount. Never guess: a person must look.
@@ -347,15 +350,17 @@ export async function settlePayment(
           [booking.id],
         );
         await client.query(
-          `UPDATE payment_attempts SET status = 'succeeded', completed_at = now() WHERE id = $1`,
-          [attempt.id],
+          `UPDATE payment_attempts
+           SET status = 'succeeded', completed_at = now(), provider_receipt = $2
+           WHERE id = $1`,
+          [attempt.id, event.providerReceipt ?? null],
         );
         notes.push(
           {
             userId: booking.renterId,
             kind: 'booking',
             title: 'Payment confirmed',
-            body: `Your booking of the ${booking.car} is confirmed. Collect it at the hub on ${booking.startDate}.`,
+            body: `Your booking of the ${booking.car} is confirmed. Collect it at the hub on ${booking.startDate}. Your receipt is on your booking page.`,
             link: `/bookings/${booking.id}`,
           },
           {
@@ -400,8 +405,10 @@ export async function settlePayment(
           );
         }
         await client.query(
-          `UPDATE payment_attempts SET status = 'refunded_late', completed_at = now() WHERE id = $1`,
-          [attempt.id],
+          `UPDATE payment_attempts
+           SET status = 'refunded_late', completed_at = now(), provider_receipt = $2
+           WHERE id = $1`,
+          [attempt.id, event.providerReceipt ?? null],
         );
         notes.push({
           userId: booking.renterId,

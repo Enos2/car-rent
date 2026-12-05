@@ -1,9 +1,10 @@
 // Project: Via Nostra
 // File: frontend/app/booking-actions.ts
-// Purpose: The server-side logic behind the booking buttons: create a booking, pay (and
-//          tell whether the payment is confirmed at once or is waiting for the payment
-//          provider), confirm that the car was received, and cancel. Each talks to the
-//          backend and then sends the person back to their booking page with a message.
+// Purpose: The server-side logic behind the booking buttons: create a booking, pay (with
+//          the M-Pesa phone number when the site uses M-Pesa, and telling whether the
+//          payment is confirmed at once or is waiting for the payment provider), confirm
+//          that the car was received, and cancel. Each talks to the backend and then
+//          sends the person back to their booking page with a message.
 
 'use server';
 
@@ -62,9 +63,11 @@ export async function payBookingAction(formData: FormData): Promise<void> {
     redirect('/login');
   }
   const id = encodeURIComponent(field(formData, 'bookingId'));
-  const result = await apiRequest<{ payment?: { status?: string } }>(`/bookings/${id}/pay`, {
+  const phone = field(formData, 'phone');
+  const result = await apiRequest<{ payment?: { status?: string; instructions?: string } }>(`/bookings/${id}/pay`, {
     method: 'POST',
     token,
+    ...(phone ? { body: { phone } } : {}),
   });
   if (!result.ok) {
     if (result.status === 401) {
@@ -77,7 +80,9 @@ export async function payBookingAction(formData: FormData): Promise<void> {
   redirect(
     `/bookings/${id}?notice=${encodeURIComponent(
       waiting
-        ? 'Payment started. We are waiting for the payment provider to confirm it. Please do not pay again.'
+        ? (result.data.payment?.instructions ??
+            'Payment started. We are waiting for the payment provider to confirm it.') +
+            ' Please do not pay again.'
         : 'Payment received. Your booking is confirmed.',
     )}`,
   );

@@ -1,9 +1,10 @@
 // Project: Via Nostra
 // File: backend/src/server.ts
 // Purpose: Starts the Via Nostra API: applies database migrations, then listens for
-//          requests. Every minute it cancels unpaid bookings whose payment window has
-//          passed, every hour it sends the booking reminders, and every day it removes
-//          old app sessions. Shuts down cleanly when stopped.
+//          requests. Every 30 seconds it asks the payment provider about payments whose
+//          confirmation never arrived, every minute it cancels unpaid bookings whose
+//          payment window has passed, every hour it sends the booking reminders, and
+//          every day it removes old app sessions. Shuts down cleanly when stopped.
 
 import { buildApp } from './app.js';
 import { purgeOldSessions } from './auth/device-sessions.js';
@@ -11,6 +12,7 @@ import { expireStaleBookings } from './bookings/repository.js';
 import { runBookingReminders } from './bookings/reminders.js';
 import { config } from './config.js';
 import { pool, runMigrations } from './db.js';
+import { reconcilePendingPayments } from './payments/reconcile.js';
 
 const app = await buildApp();
 const timers: NodeJS.Timeout[] = [];
@@ -48,6 +50,16 @@ function cleanUpSessions(): void {
     .catch((error: unknown) => app.log.error(error));
 }
 
+function checkPendingPayments(): void {
+  reconcilePendingPayments()
+    .then((settled) => {
+      if (settled > 0) {
+        app.log.info(`Settled ${settled} payments whose confirmation had not arrived`);
+      }
+    })
+    .catch((error: unknown) => app.log.error(error));
+}
+
 function every(milliseconds: number, work: () => void): void {
   const timer = setInterval(work, milliseconds);
   timer.unref();
@@ -61,6 +73,7 @@ try {
   every(60_000, () => {
     expireStaleBookings().catch((error: unknown) => app.log.error(error));
   });
+  every(30_000, checkPendingPayments);
   sendReminders();
   every(3_600_000, sendReminders);
   cleanUpSessions();

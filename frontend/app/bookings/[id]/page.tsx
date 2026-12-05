@@ -1,10 +1,11 @@
 // Project: Via Nostra
 // File: frontend/app/bookings/[id]/page.tsx
-// Purpose: One booking: its status and timeline, the price, where to collect the
-//          car, and the buttons that fit the stage: pay (with a waiting screen while
-//          the payment provider confirms), confirm that the car was received, cancel,
-//          or (after the return) rate the rental. The renter's money is held until
-//          they confirm.
+// Purpose: One booking: its status and timeline, the price, where to collect the car,
+//          and the buttons that fit the stage: pay (asking for an M-Pesa phone number
+//          when the site uses M-Pesa, with a waiting screen while the payment is
+//          confirmed), download the receipt once paid, confirm that the car was received,
+//          cancel, or (after the return) rate the rental. The renter's money is held
+//          until they confirm.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -57,6 +58,9 @@ export default async function BookingPage({
   }
 
   const { booking, hub, paymentAttempt: attempt } = result.data;
+  const provider = result.data.payment?.provider ?? '';
+  const askPhone = provider === 'mpesa';
+  const isTest = provider.startsWith('test');
   const isRenter = booking.renterId === user.id;
   const status = BOOKING_STATUS[booking.status];
   const total = booking.subtotalMinor + booking.depositMinor;
@@ -213,12 +217,24 @@ export default async function BookingPage({
             <p className="hint">Reason for cancelling: {booking.cancellationReason}</p>
           ) : null}
 
+          {isRenter && booking.paidAt ? (
+            <p>
+              <a href={`/bookings/${booking.id}/receipt`} className="btn btn-ghost">
+                Download receipt (PDF)
+              </a>
+            </p>
+          ) : null}
+
           {isRenter && waitingForProvider ? (
             <div>
               <AutoRefresh />
               <div className="callout">
-                <strong>Waiting for your payment to be confirmed.</strong> This usually takes a few
-                seconds. This page updates by itself. Please do not pay again.
+                <strong>Waiting for your payment to be confirmed.</strong>{' '}
+                {askPhone
+                  ? 'Check your phone and enter your M-Pesa PIN to approve the payment. '
+                  : null}
+                This usually takes a few seconds, and this page updates by itself. Please do not pay
+                again.
               </div>
               {attempt?.testMode && attempt.reference ? (
                 <div className="actions">
@@ -267,12 +283,28 @@ export default async function BookingPage({
               ) : null}
               <form action={payBookingAction}>
                 <input type="hidden" name="bookingId" value={booking.id} />
+                {askPhone ? (
+                  <div className="field">
+                    <label htmlFor="phone">M-Pesa phone number</label>
+                    <input
+                      id="phone"
+                      name="phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      placeholder="0712 345 678"
+                      maxLength={20}
+                      required
+                    />
+                    <p className="hint">You will get a prompt on this phone. Enter your M-Pesa PIN to approve it.</p>
+                  </div>
+                ) : null}
                 <button type="submit" className="btn btn-primary">
-                  Pay {formatMoney(total, booking.currency)}
+                  {askPhone ? 'Pay with M-Pesa' : 'Pay'} {formatMoney(total, booking.currency)}
                 </button>
               </form>
               <p className="hint">
-                This is a test payment. No real money is charged.
+                {isTest ? 'This is a test payment. No real money is charged.' : null}
                 {booking.expiresAt ? ` Pay before ${formatDateTime(booking.expiresAt)}.` : ''}
               </p>
             </div>

@@ -1,12 +1,14 @@
 // Project: Via Nostra
 // File: backend/src/payments/routes.ts
-// Purpose: The web addresses for payments that are confirmed later. The webhook
-//          address is where the payment provider tells us a payment succeeded or
-//          failed: its signature is checked on the exact bytes it sent, and it can be
-//          repeated safely. With the test provider there is also a development
-//          address that plays the provider's part, so the whole flow can be tried
-//          without a real provider.
+// Purpose: The web addresses for payments that are confirmed later. Providers that sign
+//          their messages (the test provider) send them to /webhooks/payments/:provider,
+//          where the signature is checked on the exact bytes sent. M-Pesa does not sign
+//          its messages, so it sends them to /webhooks/mpesa/:secret, an address that
+//          contains a long secret; the generic address refuses M-Pesa so nobody can
+//          fake a payment there. Both can be repeated safely. With a test provider there
+//          is also a development address that plays the provider's part.
 
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentAccount, requireUser } from '../auth/guards.js';
@@ -17,13 +19,25 @@ import { settlePayment } from './attempts.js';
 import { getPaymentProvider, getProviderByName } from './provider.js';
 
 const providerParams = z.object({ provider: z.string().min(1).max(40) });
+const secretParams = z.object({ secret: z.string().min(1).max(200) });
 const devParams = z.object({
   reference: z.string().min(8).max(200),
   result: z.enum(['succeed', 'fail']),
 });
 
+// Compares in a way that does not reveal, by timing, how much of the secret was right.
+function secretMatches(given: string): boolean {
+  const expected = config.mpesaCallbackSecret;
+  if (!expected) {
+    return false;
+  }
+  const a = createHash('sha256').update(given).digest();
+  const b = createHash('sha256').update(expected).digest();
+  return timingSafeEqual(a, b);
+}
+
 export async function paymentRoutes(app: FastifyInstance): Promise<void> {
-  // The webhook lives in its own scope so the body can stay exactly as the provider
+  // The webhooks live in their own scope so the body can stay exactly as the provider
   // sent it: a signature is only valid for those exact bytes.
   await app.register(async (hooks) => {
     hooks.removeContentTypeParser('application/json');
@@ -42,7 +56,8 @@ export async function paymentRoutes(app: FastifyInstance): Promise<void> {
           return sendValidationError(reply, params.error);
         }
         const provider = getProviderByName(params.data.provider);
-        if (!provider) {
+        // Only providers whose messages carry a signature may use this address.
+        if (!provider || provider.webhookAuth !== 'signed') {
           return sendError(reply, 404, 'Not Found', 'Unknown payment provider');
         }
 
@@ -55,6 +70,27 @@ export async function paymentRoutes(app: FastifyInstance): Promise<void> {
         const result = await settlePayment(provider, event);
         request.log.info({ result, reference: event.reference }, 'Payment webhook processed');
         return { received: true };
+      },
+    );
+
+    hooks.post(
+      '/webhooks/mpesa/:secret',
+      { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } },
+      async (request, reply) => {
+        const params = secretParams.safeParse(request.params);
+        const provider = getProviderByName('mpesa');
+        if (!params.success || !provider || !secretMatches(params.data.secret)) {
+          return sendError(reply, 404, 'Not Found', 'Not found');
+        }
+
+        const raw = typeof request.body === 'string' ? request.body : '';
+        const event = provider.parseWebhook(raw, request.headers);
+        if (event) {
+          const result = await settlePayment(provider, event);
+          request.log.info({ result, reference: event.reference }, 'M-Pesa callback processed');
+        }
+        // Safaricom only needs to hear that the message arrived.
+        return { ResultCode: 0, ResultDesc: 'Accepted' };
       },
     );
   });
