@@ -1,14 +1,17 @@
 // Project: Via Nostra
 // File: backend/src/payouts/routes.ts
 // Purpose: The web addresses for owner money: an owner sees their balance and asks
-//          for a payout; finance staff review payouts and see the platform's totals
-//          and the ledger. Finance staff cannot approve their own payout.
+//          for a payout (and is told at once, with the destination hidden, so a stolen
+//          login cannot cash out unnoticed); finance staff review payouts and see the
+//          platform's totals and the ledger. Finance staff cannot approve their own
+//          payout.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { recordAudit } from '../audit/audit.js';
 import { currentAccount, requirePermission, requireUser } from '../auth/guards.js';
 import { idParamSchema, paginationSchema, sendError, sendValidationError } from '../http.js';
+import { notify } from '../notifications/service.js';
 import { getOwnerBalances, getPlatformBalances, listLedgerTransactions } from '../payments/ledger.js';
 import { getPaymentProvider } from '../payments/provider.js';
 import { listPayouts, markPayoutPaid, rejectPayout, requestPayout } from './repository.js';
@@ -26,6 +29,13 @@ const statusSchema = z.enum(['requested', 'paid', 'rejected']);
 const ownerListSchema = paginationSchema.extend({ status: statusSchema.optional() });
 const adminListSchema = paginationSchema.extend({ status: statusSchema.default('requested') });
 const ledgerQuerySchema = paginationSchema.extend({ bookingId: z.uuid().optional() });
+
+// Shows only the end of a destination (for example a phone or account number), because
+// the alert appears on lock screens and in emails.
+export function maskDestination(destination: string): string {
+  const clean = destination.replace(/\s+/g, '');
+  return clean.length <= 4 ? '••••' : `••••${clean.slice(-4)}`;
+}
 
 function decisionError(
   reply: Parameters<typeof sendError>[0],
@@ -87,6 +97,16 @@ export async function payoutRoutes(app: FastifyInstance): Promise<void> {
         entityId: outcome.payout.id,
         metadata: { amountMinor: body.data.amountMinor, currency: body.data.currency },
         ip: request.ip,
+      });
+
+      // A security alert (it cannot be switched off), so the real owner always hears of a
+      // payout, even one asked for with a stolen login.
+      await notify({
+        userId: account.id,
+        kind: 'security',
+        title: 'You asked for a payout',
+        body: `A payout of ${(body.data.amountMinor / 100).toFixed(2)} ${body.data.currency} to ${maskDestination(body.data.destination)} was requested. If this was not you, change your password now and contact support before it is paid.`,
+        link: '/owner/payouts',
       });
       return reply.code(201).send({ payout: outcome.payout });
     },
