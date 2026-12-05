@@ -1,12 +1,14 @@
 // Project: Via Nostra
 // File: mobile/src/screens/OwnerScreen.tsx
 // Purpose: The owner's home in the app: what can be withdrawn, their cars with their
-//          status, their latest bookings with their own share, and a way into the
-//          promotions. Adding cars and requesting payouts are done on the website.
+//          status (tap one to manage it, or add a new one), their latest bookings with
+//          their own share, and a way into the promotions. Requesting payouts is done on
+//          the website.
 
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { describeError, request } from '../api';
+import { carStatusLabel } from '../carStatus';
 import { WEB_URL } from '../config';
 import { formatDate, formatMoney } from '../format';
 import { useNav } from '../nav';
@@ -14,16 +16,6 @@ import { colors } from '../theme';
 import type { OwnerBalance, OwnerBooking, OwnerCar } from '../types';
 import { Badge, Button, Card, Heading, Message, Muted, Spinner } from '../ui';
 import { statusLabel } from './BookingScreen';
-
-const CAR_STATUS: Record<string, { text: string; tone: 'neutral' | 'ok' | 'warn' | 'bad' }> = {
-  draft: { text: 'Draft', tone: 'neutral' },
-  submitted: { text: 'Being reviewed', tone: 'warn' },
-  awaiting_dropoff: { text: 'Bring it to the hub', tone: 'warn' },
-  live: { text: 'Live', tone: 'ok' },
-  paused: { text: 'Paused', tone: 'neutral' },
-  suspended: { text: 'Suspended', tone: 'bad' },
-  retired: { text: 'Retired', tone: 'neutral' },
-};
 
 export default function OwnerScreen() {
   const nav = useNav();
@@ -109,27 +101,27 @@ export default function OwnerScreen() {
       ) : null}
 
       <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginVertical: 8 }}>Your cars</Text>
+      <Button title="Add a car" onPress={() => nav.push({ name: 'newCar' })} />
       {cars.length === 0 ? (
-        <Card>
-          <Muted>You have not added a car yet.</Muted>
-          <View style={{ height: 8 }} />
-          <Button title="Add a car (website)" kind="ghost" onPress={() => void Linking.openURL(`${WEB_URL}/owner/cars/new`)} />
-        </Card>
+        <Muted>You have not added a car yet. Verified owners can add one here.</Muted>
       ) : (
         cars.map((car) => {
-          const label = CAR_STATUS[car.status] ?? { text: car.status, tone: 'neutral' as const };
+          const label = carStatusLabel(car.status);
           return (
-            <Card key={car.id}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text, flex: 1 }}>
-                  {car.year} {car.make} {car.model}
-                </Text>
-                <Badge text={label.text} tone={label.tone} />
-              </View>
-              <Muted>
-                {car.plateNumber} · {formatMoney(car.dailyPriceMinor, car.currency)} / day
-              </Muted>
-            </Card>
+            <Pressable key={car.id} onPress={() => nav.push({ name: 'manageCar', id: car.id })}>
+              <Card>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 16, fontWeight: '700', color: colors.text, flex: 1 }}>
+                    {car.year} {car.make} {car.model}
+                  </Text>
+                  <Badge text={label.text} tone={label.tone} />
+                </View>
+                <Muted>
+                  {car.plateNumber} · {formatMoney(car.dailyPriceMinor, car.currency)} / day
+                </Muted>
+                <Muted>Tap to manage</Muted>
+              </Card>
+            </Pressable>
           );
         })
       )}

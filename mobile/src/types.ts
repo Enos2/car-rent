@@ -1,8 +1,8 @@
 // Project: Via Nostra
 // File: mobile/src/types.ts
 // Purpose: The shapes of the data the app receives from the API: cars, a car's details,
-//          bookings, the state of a payment, and what owners see (their cars, their
-//          bookings, their balance and their promotions).
+//          bookings, the state of a payment, and what owners see (their cars with their
+//          documents and photos, their bookings, their balance and their promotions).
 
 export type CarListing = {
   id: string;
@@ -81,6 +81,22 @@ export type OwnerCar = {
   status: string;
   currency: string;
   dailyPriceMinor: number;
+};
+
+export type CarDocument = {
+  docType: 'logbook' | 'registration' | 'insurance';
+  expiresOn: string | null;
+};
+
+export type CarPhoto = { id: string; kind: string };
+
+export type Hub = { id: string; name: string; city: string };
+
+export type OwnerCarDetail = {
+  car: OwnerCar;
+  documents: CarDocument[];
+  photos: CarPhoto[];
+  readiness: { ready: boolean; problems: string[] };
 };
 
 export type OwnerBalance = {

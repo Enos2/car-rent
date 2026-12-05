@@ -2,9 +2,10 @@
 // File: mobile/App.tsx
 // Purpose: The start of the app: sets up the login and the navigation, shows the login
 //          screen to people who are not logged in, and otherwise the main screens with
-//          a header (a back button and a bell with the number of unread notifications)
-//          and the tabs: Cars, Bookings, Owner (only for owners) and Account. Tapping a
-//          push notification opens the screen it is about.
+//          a header (a back button and a bell with the number of unread notifications),
+//          a bar that reminds the person of rentals waiting for their rating, and the
+//          tabs: Cars, Bookings, Owner (only for owners) and Account. Tapping a push
+//          notification opens the screen it is about.
 
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
@@ -20,9 +21,13 @@ import BookingScreen from './src/screens/BookingScreen';
 import BookingsScreen from './src/screens/BookingsScreen';
 import CarScreen from './src/screens/CarScreen';
 import CarsScreen from './src/screens/CarsScreen';
+import ManageCarScreen from './src/screens/ManageCarScreen';
+import NewCarScreen from './src/screens/NewCarScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 import OwnerScreen from './src/screens/OwnerScreen';
 import PromotionsScreen from './src/screens/PromotionsScreen';
+import ReviewsScreen from './src/screens/ReviewsScreen';
+import VerifyScreen from './src/screens/VerifyScreen';
 import { SessionProvider, useSession } from './src/session';
 import { colors } from './src/theme';
 import { Spinner } from './src/ui';
@@ -32,22 +37,29 @@ function Shell({ isOwner }: { isOwner: boolean }) {
   const insets = useSafeAreaInsets();
   const { route, push } = nav;
   const [unread, setUnread] = useState(0);
+  const [toRate, setToRate] = useState(0);
 
-  const refreshUnread = useCallback(async () => {
-    const result = await request<{ count: number }>('/notifications/unread-count');
-    if (result.ok) {
-      setUnread(result.data.count);
+  const refreshCounts = useCallback(async () => {
+    const [count, pending] = await Promise.all([
+      request<{ count: number }>('/notifications/unread-count'),
+      request<{ items: unknown[] }>('/reviews/pending'),
+    ]);
+    if (count.ok) {
+      setUnread(count.data.count);
+    }
+    if (pending.ok) {
+      setToRate(pending.data.items.length);
     }
   }, []);
 
   // Count again whenever another screen opens, and every 30 seconds.
   useEffect(() => {
-    void refreshUnread();
-  }, [route.name, refreshUnread]);
+    void refreshCounts();
+  }, [route.name, refreshCounts]);
   useEffect(() => {
-    const timer = setInterval(() => void refreshUnread(), 30_000);
+    const timer = setInterval(() => void refreshCounts(), 30_000);
     return () => clearInterval(timer);
-  }, [refreshUnread]);
+  }, [refreshCounts]);
 
   // Tapping a push notification opens the screen it is about.
   useEffect(() => {
@@ -76,19 +88,25 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       ? 'cars'
       : route.name === 'booking'
         ? 'bookings'
-        : route.name === 'promotions'
+        : route.name === 'promotions' || route.name === 'newCar' || route.name === 'manageCar'
           ? 'owner'
-          : route.name === 'notifications'
-            ? null
-            : route.name;
+          : route.name === 'verify'
+            ? 'account'
+            : route.name === 'notifications' || route.name === 'reviews'
+              ? null
+              : route.name;
   const title = {
     cars: 'Cars',
     car: 'Car',
     bookings: 'My bookings',
     booking: 'Booking',
     owner: 'Owner',
+    newCar: 'Add a car',
+    manageCar: 'Manage car',
     promotions: 'Promotions',
     notifications: 'Notifications',
+    verify: 'Verify identity',
+    reviews: 'Ratings',
     account: 'Account',
   }[route.name];
 
@@ -109,11 +127,23 @@ function Shell({ isOwner }: { isOwner: boolean }) {
     case 'owner':
       screen = <OwnerScreen />;
       break;
+    case 'newCar':
+      screen = <NewCarScreen />;
+      break;
+    case 'manageCar':
+      screen = <ManageCarScreen key={route.id} id={route.id} />;
+      break;
     case 'promotions':
       screen = <PromotionsScreen />;
       break;
     case 'notifications':
-      screen = <NotificationsScreen onChanged={() => void refreshUnread()} />;
+      screen = <NotificationsScreen onChanged={() => void refreshCounts()} />;
+      break;
+    case 'verify':
+      screen = <VerifyScreen />;
+      break;
+    case 'reviews':
+      screen = <ReviewsScreen onChanged={() => void refreshCounts()} />;
       break;
     case 'account':
       screen = <AccountScreen />;
@@ -154,6 +184,17 @@ function Shell({ isOwner }: { isOwner: boolean }) {
           </Pressable>
         ) : null}
       </View>
+
+      {toRate > 0 && route.name !== 'reviews' ? (
+        <Pressable
+          onPress={() => push({ name: 'reviews' })}
+          style={{ backgroundColor: '#fff8e1', borderBottomWidth: 1, borderBottomColor: colors.border, padding: 10 }}
+        >
+          <Text style={{ color: colors.text, fontWeight: '600' }}>
+            ★ {toRate} {toRate === 1 ? 'rental is' : 'rentals are'} waiting for your rating. Tap to rate.
+          </Text>
+        </Pressable>
+      ) : null}
 
       <View style={{ flex: 1 }}>{screen}</View>
 

@@ -1,138 +1,186 @@
 // Project: Via Nostra
-// File: mobile/src/screens/CarsScreen.tsx
-// Purpose: Browse the live cars. A person can search by city and by pick-up and return
-//          dates (YYYY-MM-DD); with dates, only cars free on those dates are shown, with
-//          the price for the whole period.
+// File: mobile/src/screens/CarScreen.tsx
+// Purpose: One car: its photos, facts, average rating and description, the dates when it
+//          is already booked, the latest reviews, and a booking box with the price.
+//          Booking starts a held reservation and opens the booking screen, where the
+//          person pays.
 
-import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Image, Pressable, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, ScrollView, Text, View } from 'react-native';
 import { describeError, request } from '../api';
 import { API_URL } from '../config';
-import { DATE_PATTERN, formatMoney } from '../format';
+import { DATE_PATTERN, daysBetween, formatDate, formatMoney } from '../format';
 import { useNav } from '../nav';
+import { Stars } from '../stars';
 import { colors } from '../theme';
-import type { CarListing, CarSearch } from '../types';
-import { Button, Card, Input, Message, Muted, Spinner } from '../ui';
+import type { CarDetail } from '../types';
+import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '../ui';
 
-export default function CarsScreen() {
+type Blocked = { startDate: string; endDate: string };
+type ReviewItem = { id: string; rating: number; comment: string | null; authorFirstName: string; createdAt: string };
+type ReviewData = { summary: { average: number | null; count: number }; items: ReviewItem[] };
+
+export default function CarScreen({ id, start: initialStart, end: initialEnd }: { id: string; start?: string; end?: string }) {
   const nav = useNav();
-  const [city, setCity] = useState('');
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
-  const [cars, setCars] = useState<CarListing[]>([]);
-  const [period, setPeriod] = useState<CarSearch['period']>(null);
-  const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState<CarDetail | null>(null);
+  const [blocked, setBlocked] = useState<Blocked[]>([]);
+  const [reviews, setReviews] = useState<ReviewData | null>(null);
+  const [error, setError] = useState('');
+  const [start, setStart] = useState(initialStart ?? '');
+  const [end, setEnd] = useState(initialEnd ?? '');
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
-  const search = useCallback(async () => {
-    const hasStart = start.trim() !== '';
-    const hasEnd = end.trim() !== '';
-    if (hasStart !== hasEnd) {
-      setMessage('Enter both a pick-up and a return date, or neither.');
-      return;
-    }
-    if (hasStart && (!DATE_PATTERN.test(start.trim()) || !DATE_PATTERN.test(end.trim()))) {
-      setMessage('Write dates like 2026-12-24.');
-      return;
-    }
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const [car, availability, reviewList] = await Promise.all([
+        request<CarDetail>(`/cars/${encodeURIComponent(id)}`, { auth: false }),
+        request<{ blocked: Blocked[] }>(`/cars/${encodeURIComponent(id)}/availability`, { auth: false }),
+        request<ReviewData>(`/cars/${encodeURIComponent(id)}/reviews?limit=10`, { auth: false }),
+      ]);
+      if (!alive) {
+        return;
+      }
+      if (!car.ok) {
+        setError(describeError(car.error));
+        return;
+      }
+      setDetail(car.data);
+      if (availability.ok) {
+        setBlocked(availability.data.blocked);
+      }
+      if (reviewList.ok) {
+        setReviews(reviewList.data);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [id]);
 
-    setLoading(true);
+  if (error) {
+    return <View style={{ padding: 16 }}><Message text={error} tone="error" /></View>;
+  }
+  if (!detail) {
+    return <Spinner />;
+  }
+
+  const { car, photos } = detail;
+  const validDates = DATE_PATTERN.test(start) && DATE_PATTERN.test(end) && end > start;
+  const days = validDates ? daysBetween(start, end) : 0;
+  const lengthOk = days >= car.minRentalDays && days <= car.maxRentalDays;
+  const clash = validDates && blocked.some((range) => range.startDate < end && start < range.endDate);
+  const subtotal = car.dailyPriceMinor * days;
+  const summary = reviews?.summary;
+
+  async function book() {
+    setBusy(true);
     setMessage('');
-    let path = '/cars?limit=30&sort=newest';
-    if (city.trim()) {
-      path += `&city=${encodeURIComponent(city.trim())}`;
-    }
-    if (hasStart) {
-      path += `&startDate=${start.trim()}&endDate=${end.trim()}`;
-    }
-    const result = await request<CarSearch>(path, { auth: false });
-    setLoading(false);
+    const result = await request<{ booking: { id: string } }>('/bookings', {
+      method: 'POST',
+      body: { carId: car.id, startDate: start, endDate: end },
+    });
+    setBusy(false);
     if (!result.ok) {
       setMessage(describeError(result.error));
       return;
     }
-    setCars(result.data.items);
-    setPeriod(result.data.period);
-  }, [city, start, end]);
-
-  useEffect(() => {
-    void search();
-    // Only the first search runs by itself; the others wait for the button.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const header = (
-    <Card>
-      <Input label="City" value={city} onChangeText={setCity} />
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <Input label="Pick-up" value={start} onChangeText={setStart} placeholder="2026-12-24" autoCorrect={false} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Input label="Return" value={end} onChangeText={setEnd} placeholder="2026-12-27" autoCorrect={false} />
-        </View>
-      </View>
-      <Button title="Search cars" onPress={() => void search()} />
-      <Message text={message} tone="error" />
-      {period ? (
-        <Muted>
-          Free for {period.days} {period.days === 1 ? 'day' : 'days'}. Prices are for the whole period.
-        </Muted>
-      ) : null}
-    </Card>
-  );
+    nav.replace({ name: 'booking', id: result.data.booking.id });
+  }
 
   return (
-    <FlatList
-      data={cars}
-      keyExtractor={(car) => car.id}
-      contentContainerStyle={{ padding: 16 }}
-      keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={header}
-      ListEmptyComponent={
-        loading ? <Spinner /> : <Muted>{period ? 'No cars are free on those dates.' : 'No cars match your search.'}</Muted>
-      }
-      renderItem={({ item: car }) => (
-        <Pressable
-          onPress={() =>
-            nav.push({ name: 'car', id: car.id, ...(period ? { start: period.startDate, end: period.endDate } : {}) })
-          }
-        >
-          <Card style={{ padding: 0, overflow: 'hidden' }}>
-            {car.coverPhotoId ? (
-              <Image
-                source={{ uri: `${API_URL}/cars/${car.id}/photos/${car.coverPhotoId}` }}
-                style={{ height: 160, backgroundColor: colors.border }}
-                resizeMode="cover"
-              />
-            ) : (
-              <View style={{ height: 100, backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
-                <Muted>No photo yet</Muted>
-              </View>
-            )}
-            <View style={{ padding: 14 }}>
-              <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text }}>
-                {car.year} {car.make} {car.model}
-              </Text>
-              <Muted>
-                {car.hub.city} · {car.seats} seats · {car.transmission} · {car.fuelType}
-              </Muted>
-              <Text style={{ marginTop: 6, color: colors.text }}>
-                <Text style={{ fontWeight: '800' }}>{formatMoney(car.dailyPriceMinor, car.currency)}</Text> / day
-              </Text>
-              {car.pricing ? (
-                <Muted>
-                  {car.pricing.days} {car.pricing.days === 1 ? 'day' : 'days'}: {formatMoney(car.pricing.subtotalMinor, car.currency)}
-                  {' '}+ refundable deposit {formatMoney(car.pricing.depositMinor, car.currency)}
-                </Muted>
-              ) : null}
+    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+      {photos.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+          {photos.map((photo) => (
+            <Image
+              key={photo.id}
+              source={{ uri: `${API_URL}/cars/${car.id}/photos/${photo.id}` }}
+              style={{ width: 300, height: 190, borderRadius: 12, marginRight: 10, backgroundColor: colors.border }}
+              resizeMode="cover"
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+
+      <Heading>
+        {car.year} {car.make} {car.model}
+      </Heading>
+      {summary && summary.average !== null ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+          <Stars value={summary.average} />
+          <Text style={{ color: colors.muted, marginLeft: 8 }}>
+            {summary.average} ({summary.count} {summary.count === 1 ? 'review' : 'reviews'})
+          </Text>
+        </View>
+      ) : null}
+      <Muted>
+        Pick up and return at {car.hub.name}, {car.hub.city}
+      </Muted>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 10 }}>
+        <Badge text={`${car.seats} seats`} />
+        <Badge text={car.transmission} />
+        <Badge text={car.fuelType} />
+        <Badge text={`${car.owner.accountType === 'company' ? 'Company' : 'Owner'}: ${car.owner.displayName}`} tone="ok" />
+      </View>
+      {car.description ? <Text style={{ color: colors.text, marginBottom: 12 }}>{car.description}</Text> : null}
+
+      <Card>
+        <Text style={{ fontSize: 20, fontWeight: '800', color: colors.text }}>
+          {formatMoney(car.dailyPriceMinor, car.currency)} <Text style={{ fontSize: 14, fontWeight: '400' }}>/ day</Text>
+        </Text>
+        <Muted>Refundable deposit {formatMoney(car.depositMinor, car.currency)}</Muted>
+        <View style={{ height: 12 }} />
+        <Input label="Pick-up date" value={start} onChangeText={setStart} placeholder="2026-12-24" autoCorrect={false} />
+        <Input label="Return date" value={end} onChangeText={setEnd} placeholder="2026-12-27" autoCorrect={false} />
+        <Muted>Rent for {car.minRentalDays} to {car.maxRentalDays} days.</Muted>
+        <View style={{ height: 10 }} />
+
+        {validDates && clash ? <Message text="This car is not free on those dates." tone="error" /> : null}
+        {validDates && !lengthOk ? (
+          <Message text={`This car can be rented for ${car.minRentalDays} to ${car.maxRentalDays} days.`} tone="info" />
+        ) : null}
+        {validDates && lengthOk && !clash ? (
+          <Message
+            text={`${days} ${days === 1 ? 'day' : 'days'}: ${formatMoney(subtotal, car.currency)} + deposit ${formatMoney(car.depositMinor, car.currency)} = ${formatMoney(subtotal + car.depositMinor, car.currency)}`}
+            tone="ok"
+          />
+        ) : null}
+        <Message text={message} tone="error" />
+        <Button title="Book this car" loading={busy} disabled={!validDates || !lengthOk || clash} onPress={() => void book()} />
+        <Muted>You pay on the next screen. The car is held for you while you pay. You must be verified to book (Account, then Verify your identity).</Muted>
+      </Card>
+
+      {blocked.length > 0 ? (
+        <Card>
+          <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 6 }}>Already booked</Text>
+          {blocked.map((range) => (
+            <Muted key={`${range.startDate}-${range.endDate}`}>
+              {formatDate(range.startDate)} to {formatDate(range.endDate)}
+            </Muted>
+          ))}
+        </Card>
+      ) : null}
+
+      <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginVertical: 8 }}>Reviews</Text>
+      {!reviews || reviews.items.length === 0 ? (
+        <Muted>No reviews yet. Renters can review a car after returning it.</Muted>
+      ) : (
+        reviews.items.map((review) => (
+          <Card key={review.id}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontWeight: '700', color: colors.text }}>{review.authorFirstName}</Text>
+              <Stars value={review.rating} />
             </View>
+            {review.comment ? <Text style={{ color: colors.text, marginTop: 4 }}>{review.comment}</Text> : null}
+            <Muted>{formatDate(review.createdAt)}</Muted>
           </Card>
-        </Pressable>
+        ))
       )}
-    />
+    </ScrollView>
   );
 }
 
-// File: mobile/src/screens/CarsScreen.tsx
+// File: mobile/src/screens/CarScreen.tsx
 // END OF FILE

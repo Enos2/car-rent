@@ -2,8 +2,8 @@
 // File: mobile/src/nav.tsx
 // Purpose: A small navigator: it keeps a stack of screens, lets a screen open another
 //          one or go back, switches between the tabs (Cars, Bookings, Owner for owners,
-//          and Account), opens the notification inbox, and makes the Android back
-//          button go back one screen.
+//          and Account), opens the notification inbox, identity verification and the
+//          ratings, and makes the Android back button go back one screen.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BackHandler } from 'react-native';
@@ -16,8 +16,12 @@ export type Route =
   | { name: 'bookings' }
   | { name: 'booking'; id: string }
   | { name: 'owner' }
+  | { name: 'newCar' }
+  | { name: 'manageCar'; id: string }
   | { name: 'promotions' }
   | { name: 'notifications' }
+  | { name: 'verify' }
+  | { name: 'reviews' }
   | { name: 'account' };
 
 type Nav = {

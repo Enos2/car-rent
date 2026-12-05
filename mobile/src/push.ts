@@ -95,6 +95,10 @@ export function linkToRoute(link: string): Route | null {
   if (booking?.[1]) {
     return { name: 'booking', id: booking[1] };
   }
+  const car = /^\/owner\/cars\/([0-9a-f-]{36})$/i.exec(link);
+  if (car?.[1]) {
+    return { name: 'manageCar', id: car[1] };
+  }
   if (link === '/owner/bookings' || link === '/owner/payouts' || link.startsWith('/owner/cars')) {
     return { name: 'owner' };
   }
