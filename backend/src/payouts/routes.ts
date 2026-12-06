@@ -2,9 +2,10 @@
 // File: backend/src/payouts/routes.ts
 // Purpose: The web addresses for money: an owner sees their balance and asks for a payout
 //          (and is told at once, with the destination hidden, so a stolen login cannot
-//          cash out unnoticed); finance staff review payouts, see the platform's totals
-//          and the ledger, and see the M-Pesa refunds still to send by hand and mark them
-//          as sent. Finance staff cannot approve their own payout.
+//          cash out unnoticed); finance staff review payouts (with M-Pesa, they type the
+//          M-Pesa code of the money they sent), see the platform's totals and the
+//          ledger, and see the M-Pesa refunds still to send by hand and mark them as
+//          sent. Finance staff cannot approve their own payout.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -27,13 +28,14 @@ const requestSchema = z.strictObject({
 const rejectSchema = z.strictObject({ reason: z.string().trim().min(5).max(500) });
 
 // The code M-Pesa shows after money is sent, for example QGH7ABC123.
-const sentSchema = z.strictObject({
-  mpesaCode: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z0-9]{8,14}$/, 'must be the M-Pesa code, 8 to 14 letters and numbers'),
-});
+const mpesaCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9]{8,14}$/, 'must be the M-Pesa code, 8 to 14 letters and numbers');
+
+const sentSchema = z.strictObject({ mpesaCode: mpesaCodeSchema });
+const paySchema = z.strictObject({ mpesaCode: mpesaCodeSchema.optional() });
 
 const statusSchema = z.enum(['requested', 'paid', 'rejected']);
 const ownerListSchema = paginationSchema.extend({ status: statusSchema.optional() });
@@ -141,8 +143,23 @@ export async function payoutRoutes(app: FastifyInstance): Promise<void> {
       if (!params.success) {
         return sendValidationError(reply, params.error);
       }
+      const body = paySchema.safeParse(request.body ?? {});
+      if (!body.success) {
+        return sendValidationError(reply, body.error);
+      }
+      const provider = getPaymentProvider();
+      // With M-Pesa the money is sent by hand, so the code of that transfer is the record.
+      if (provider.name === 'mpesa' && !body.data.mpesaCode) {
+        return sendError(
+          reply,
+          400,
+          'Bad Request',
+          'Type the M-Pesa code of the money you sent, so the payout is recorded',
+        );
+      }
+
       const actor = currentAccount(request);
-      const outcome = await markPayoutPaid(params.data.id, actor.id, getPaymentProvider());
+      const outcome = await markPayoutPaid(params.data.id, actor.id, provider, body.data.mpesaCode);
       if (!outcome.ok) {
         return decisionError(reply, outcome);
       }
@@ -151,7 +168,11 @@ export async function payoutRoutes(app: FastifyInstance): Promise<void> {
         action: 'payout.paid',
         entityType: 'payout',
         entityId: outcome.payout.id,
-        metadata: { ownerId: outcome.payout.ownerId, amountMinor: outcome.payout.amountMinor },
+        metadata: {
+          ownerId: outcome.payout.ownerId,
+          amountMinor: outcome.payout.amountMinor,
+          ...(body.data.mpesaCode ? { mpesaCode: body.data.mpesaCode } : {}),
+        },
         ip: request.ip,
       });
       return { payout: outcome.payout };

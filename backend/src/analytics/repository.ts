@@ -2,8 +2,8 @@
 // File: backend/src/analytics/repository.ts
 // Purpose: The numbers behind the staff analytics page (bookings, new users, cars,
 //          the busiest hubs and, for finance staff, the money) and the rows of the CSV
-//          exports (ledger, payouts, bookings). Exports never include names, emails or
-//          bank details.
+//          exports (ledger, payouts, bookings, and payments with their M-Pesa codes).
+//          Exports never include names, emails, phone numbers or bank details.
 
 import { pool } from '../db.js';
 import type { CsvCell } from '../exports/csv.js';
@@ -144,7 +144,7 @@ export async function getAnalytics(days: number, includeMoney: boolean): Promise
 
 // ----- CSV exports -----
 
-export type ExportKind = 'ledger' | 'payouts' | 'bookings';
+export type ExportKind = 'ledger' | 'payouts' | 'bookings' | 'payments';
 export const EXPORT_MAX_ROWS = 50_000;
 
 const EXPORTS: Record<ExportKind, { headers: string[]; sql: string }> = {
@@ -213,6 +213,27 @@ const EXPORTS: Record<ExportKind, { headers: string[]; sql: string }> = {
           JOIN hubs h ON h.id = b.hub_id
           WHERE b.created_at >= $1::date AND b.created_at < ($2::date + 1)
           ORDER BY b.created_at, b.id LIMIT $3`,
+  },
+  // Every payment received and every refund, with the M-Pesa code. A refund the system
+  // recorded but finance staff have not sent yet has no code and the state "to send".
+  payments: {
+    headers: ['created_at', 'booking_id', 'kind', 'provider', 'code', 'state', 'amount_minor', 'currency'],
+    sql: `SELECT p.created_at, p.booking_id, p.kind::text, p.provider,
+                 CASE WHEN p.kind::text = 'charge' THEN COALESCE(a.provider_receipt, p.provider_reference)
+                      WHEN p.provider_reference LIKE 'manual-%' THEN NULL
+                      ELSE p.provider_reference END,
+                 CASE WHEN p.kind::text = 'refund' AND p.provider_reference LIKE 'manual-%' THEN 'to send'
+                      WHEN p.kind::text = 'refund' THEN 'sent'
+                      ELSE 'received' END,
+                 p.amount_minor, p.currency
+          FROM payments p
+          LEFT JOIN LATERAL (
+            SELECT x.provider_receipt FROM payment_attempts x
+            WHERE x.booking_id = p.booking_id AND x.status::text = 'succeeded'
+            ORDER BY x.completed_at DESC NULLS LAST LIMIT 1
+          ) a ON p.kind::text = 'charge'
+          WHERE p.created_at >= $1::date AND p.created_at < ($2::date + 1)
+          ORDER BY p.created_at, p.id LIMIT $3`,
   },
 };
 

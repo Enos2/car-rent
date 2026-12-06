@@ -2,7 +2,8 @@
 // File: backend/src/analytics/routes.ts
 // Purpose: The web addresses for staff analytics and CSV exports. Anyone who can read
 //          bookings sees the booking numbers; only finance staff see the money and can
-//          download exports. Every download is recorded in the audit log.
+//          download exports (ledger, payouts, bookings, and payments with their M-Pesa
+//          codes). Every download is recorded in the audit log.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -16,7 +17,7 @@ import { buildExport, getAnalytics } from './repository.js';
 
 const analyticsQuery = z.object({ days: z.coerce.number().int().min(1).max(365).default(30) });
 
-const exportParams = z.object({ kind: z.enum(['ledger', 'payouts', 'bookings']) });
+const exportParams = z.object({ kind: z.enum(['ledger', 'payouts', 'bookings', 'payments']) });
 
 const exportQuery = z
   .object({ from: z.iso.date(), to: z.iso.date() })

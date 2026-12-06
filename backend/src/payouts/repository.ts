@@ -1,8 +1,10 @@
 // Project: Via Nostra
 // File: backend/src/payouts/repository.ts
 // Purpose: Database work for owner payouts: requesting a payout (the money is set
-//          aside at once so it cannot be spent twice), marking it paid, rejecting it
-//          and returning the money, and listing payouts. Every step writes the ledger.
+//          aside at once so it cannot be spent twice), marking it paid (saving the
+//          M-Pesa code of the money finance staff sent by hand, when there is one),
+//          rejecting it and returning the money, and listing payouts. Every step writes
+//          the ledger.
 
 import type pg from 'pg';
 import { pool } from '../db.js';
@@ -157,10 +159,13 @@ async function decide(
   }
 }
 
+// When finance staff sent the money by hand (M-Pesa), they pass the M-Pesa code, and it is
+// saved instead of the provider's own placeholder reference.
 export function markPayoutPaid(
   payoutId: string,
   reviewerId: string,
   provider: PaymentProvider,
+  reference?: string,
 ): Promise<DecisionOutcome> {
   return decide(payoutId, reviewerId, async (client, payout) => {
     const sent = await provider.payout({
@@ -183,7 +188,7 @@ export function markPayoutPaid(
       `UPDATE payouts SET status = 'paid', provider_reference = $2, reviewed_by = $3,
                           reviewed_at = now(), updated_at = now()
        WHERE id = $1 RETURNING ${PAYOUT_COLUMNS}`,
-      [payout.id, sent.reference, reviewerId],
+      [payout.id, reference ?? sent.reference, reviewerId],
     );
     const row = updated.rows[0];
     if (!row) {
