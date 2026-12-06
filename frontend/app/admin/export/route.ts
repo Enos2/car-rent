@@ -1,13 +1,14 @@
 // Project: Via Nostra
 // File: frontend/app/admin/export/route.ts
-// Purpose: Lets finance staff download a CSV export. It asks the backend for the file
-//          with the staff member's login, so the backend decides who may have it and
-//          records the download. Nothing is stored or cached.
+// Purpose: Lets finance staff download a CSV export (ledger, payouts, bookings, or
+//          payments with their M-Pesa codes). It asks the backend for the file with the
+//          staff member's login, so the backend decides who may have it and records the
+//          download. Nothing is stored or cached.
 
 import { getToken } from '@/lib/session';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001/api/v1';
-const KINDS = new Set(['ledger', 'payouts', 'bookings']);
+const KINDS = new Set(['ledger', 'payouts', 'bookings', 'payments']);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(request: Request): Promise<Response> {

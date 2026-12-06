@@ -2,7 +2,8 @@
 // File: frontend/app/admin/analytics/page.tsx
 // Purpose: The staff analytics page: bookings, new users, cars and the busiest hubs over
 //          7, 30, 90 or 365 days, with a chart of bookings per day. Finance staff also
-//          see the money and can download CSV exports for an accountant.
+//          see the money and can download CSV exports for an accountant, including a
+//          list of every payment and refund with its M-Pesa code.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -195,15 +196,17 @@ export default async function AnalyticsPage({
         <div className="form-panel">
           <h2>Download for your accountant</h2>
           <p className="hint">
-            CSV files open in Excel and Google Sheets. They contain no names, emails or bank details.
-            Every download is recorded in the audit log.
+            CSV files open in Excel and Google Sheets. They contain no names, emails, phone numbers or
+            bank details. &quot;Payments and refunds&quot; lists every M-Pesa code. Every download is
+            recorded in the audit log.
           </p>
           <form className="admin-filters" method="get" action="/admin/export">
             <Field
               label="What to export"
               name="kind"
-              defaultValue="ledger"
+              defaultValue="payments"
               options={[
+                { value: 'payments', label: 'Payments and refunds (with M-Pesa codes)' },
                 { value: 'ledger', label: 'Ledger (every movement of money)' },
                 { value: 'payouts', label: 'Owner payouts' },
                 { value: 'bookings', label: 'Bookings' },

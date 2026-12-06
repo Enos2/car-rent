@@ -1,11 +1,13 @@
 // Project: Via Nostra
 // File: frontend/app/admin/payouts/page.tsx
-// Purpose: The payout requests from owners. Finance staff mark a request as paid
-//          or reject it with a reason (the money then returns to the owner's
-//          balance). Nobody can review their own payout.
+// Purpose: The payout requests from owners. Finance staff send the money by hand, type
+//          the M-Pesa code of that transfer and mark the request as paid, or reject it
+//          with a reason (the money then returns to the owner's balance). Nobody can
+//          review their own payout.
 
 import type { Metadata } from 'next';
-import { payPayoutAction, rejectPayoutAction } from '@/app/admin/actions';
+import { rejectPayoutAction } from '@/app/admin/actions';
+import { payPayoutWithCodeAction } from '@/app/admin/payouts/actions';
 import Flash from '@/components/Flash';
 import Pager from '@/components/Pager';
 import StatusTabs from '@/components/StatusTabs';
@@ -83,8 +85,16 @@ export default async function AdminPayoutsPage({
                     <td>
                       {payout.status === 'requested' && canManage && !isOwn ? (
                         <div className="stack">
-                          <form action={payPayoutAction} className="inline-form">
+                          <form action={payPayoutWithCodeAction} className="inline-form">
                             <input type="hidden" name="id" value={payout.id} />
+                            <input
+                              type="text"
+                              name="mpesaCode"
+                              placeholder="M-Pesa code"
+                              pattern="[A-Za-z0-9]{8,14}"
+                              minLength={8}
+                              maxLength={14}
+                            />
                             <button type="submit" className="btn btn-ok btn-small">
                               Mark paid
                             </button>
@@ -126,8 +136,10 @@ export default async function AdminPayoutsPage({
         />
       ) : null}
       <p className="hint">
-        Mark a payout as paid only after the money has really been sent. With the test payment
-        provider, nothing real is sent.
+        Mark a payout as paid only after the money has really been sent. When the site uses M-Pesa,
+        send the money from the M-Pesa app to the number in &quot;Send to&quot;, then type the M-Pesa
+        code you get. It is saved on the payout and appears in the accountant&apos;s CSV. With the test
+        payment provider, nothing real is sent and no code is needed.
       </p>
     </div>
   );
