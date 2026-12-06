@@ -21,11 +21,15 @@ import BookingScreen from './src/screens/BookingScreen';
 import BookingsScreen from './src/screens/BookingsScreen';
 import CarScreen from './src/screens/CarScreen';
 import CarsScreen from './src/screens/CarsScreen';
+import DisputeScreen from './src/screens/DisputeScreen';
+import DisputesScreen from './src/screens/DisputesScreen';
 import ManageCarScreen from './src/screens/ManageCarScreen';
 import NewCarScreen from './src/screens/NewCarScreen';
+import NewDisputeScreen from './src/screens/NewDisputeScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 import OwnerScreen from './src/screens/OwnerScreen';
 import PromotionsScreen from './src/screens/PromotionsScreen';
+import ReceiptScreen from './src/screens/ReceiptScreen';
 import ReviewsScreen from './src/screens/ReviewsScreen';
 import VerifyScreen from './src/screens/VerifyScreen';
 import { SessionProvider, useSession } from './src/session';
@@ -88,18 +92,26 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       ? 'cars'
       : route.name === 'booking'
         ? 'bookings'
-        : route.name === 'promotions' || route.name === 'newCar' || route.name === 'manageCar'
-          ? 'owner'
-          : route.name === 'verify'
-            ? 'account'
-            : route.name === 'notifications' || route.name === 'reviews'
-              ? null
-              : route.name;
+        : route.name === 'receipt'
+          ? route.kind === 'payment'
+            ? 'bookings'
+            : 'owner'
+          : route.name === 'promotions' || route.name === 'newCar' || route.name === 'manageCar'
+            ? 'owner'
+            : route.name === 'verify' ||
+                route.name === 'disputes' ||
+                route.name === 'newDispute' ||
+                route.name === 'dispute'
+              ? 'account'
+              : route.name === 'notifications' || route.name === 'reviews'
+                ? null
+                : route.name;
   const title = {
     cars: 'Cars',
     car: 'Car',
     bookings: 'My bookings',
     booking: 'Booking',
+    receipt: 'Receipt',
     owner: 'Owner',
     newCar: 'Add a car',
     manageCar: 'Manage car',
@@ -107,6 +119,9 @@ function Shell({ isOwner }: { isOwner: boolean }) {
     notifications: 'Notifications',
     verify: 'Verify identity',
     reviews: 'Ratings',
+    disputes: 'My disputes',
+    newDispute: 'Open a dispute',
+    dispute: 'Dispute',
     account: 'Account',
   }[route.name];
 
@@ -123,6 +138,9 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       break;
     case 'booking':
       screen = <BookingScreen key={route.id} id={route.id} />;
+      break;
+    case 'receipt':
+      screen = <ReceiptScreen key={`${route.bookingId}-${route.kind}`} bookingId={route.bookingId} kind={route.kind} />;
       break;
     case 'owner':
       screen = <OwnerScreen />;
@@ -144,6 +162,15 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       break;
     case 'reviews':
       screen = <ReviewsScreen onChanged={() => void refreshCounts()} />;
+      break;
+    case 'disputes':
+      screen = <DisputesScreen />;
+      break;
+    case 'newDispute':
+      screen = <NewDisputeScreen />;
+      break;
+    case 'dispute':
+      screen = <DisputeScreen key={route.id} id={route.id} />;
       break;
     case 'account':
       screen = <AccountScreen />;

@@ -13,12 +13,18 @@ Purpose: How M-Pesa works in Via Nostra: what is automatic, what finance staff d
 | Step | How it works |
 |---|---|
 | A renter pays | **Automatic.** The renter enters their phone number and gets an M-Pesa prompt (STK push). Safaricom tells the API the result. If that message is lost, the API asks Safaricom itself every 30 seconds and settles the payment. |
-| A renter is refunded (cancelled booking, returned deposit) | **By hand.** The books record the refund with a reference starting `manual-`. Finance staff send the money from the M-Pesa app. |
-| An owner is paid out | **By hand.** Finance staff pay the owner's M-Pesa number and press "mark as paid". |
+| A renter is refunded (cancelled booking, returned deposit) | **By hand.** The books record the refund. It appears on the staff page **Refunds to send**, with the renter's name, phone and amount. Finance staff send the money from the M-Pesa app, type the M-Pesa code, and press "I sent it". The renter is told, and the audit log records who did it. |
+| An owner is paid out | **By hand.** Finance staff pay the owner's M-Pesa number, then press "mark as paid" on the **Payouts** page. |
 
 Automatic refunds and payouts need extra approval from Safaricom (the Reversal and B2C APIs) and
-should be built after Via Nostra has handled real payments for a while. Until the finance page for
-manual refunds exists, do not use real money.
+should be built after Via Nostra has handled real payments for a while.
+
+## Rules that come from M-Pesa
+
+- Only **Kenyan shillings (KES)** can be paid by M-Pesa, and only **whole shillings**. A car priced
+  with cents, or in another currency, cannot be paid for. The app and the car form should use KES and
+  whole numbers.
+- A payment prompt works only for a Kenyan mobile number (`07..`, `01..`, `+254..`).
 
 ## Trying it with Safaricom's test system (sandbox)
 
@@ -42,8 +48,10 @@ manual refunds exists, do not use real money.
 3. `MPESA_CALLBACK_BASE_URL` must be your real https address. Ask Safaricom for their current list of
    callback IP addresses and allow only those at your host or firewall, as a second lock next to the
    secret address.
-4. Test with small real amounts first, including a cancelled prompt and a wrong PIN.
+4. Test with small real amounts first, including a cancelled prompt, a wrong PIN, and a refund from
+   start to finish (cancel a paid booking, then send the refund from the **Refunds to send** page).
 5. Never reuse the sandbox callback secret. Make a new one for production.
+6. Put your KRA PIN and address in `BUSINESS_KRA_PIN` and `BUSINESS_ADDRESS`, so they appear on receipts.
 
 ## Kenyan matters to ask a professional about before launch
 

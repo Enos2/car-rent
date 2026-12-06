@@ -2,8 +2,8 @@
 // File: mobile/src/screens/OwnerScreen.tsx
 // Purpose: The owner's home in the app: what can be withdrawn, their cars with their
 //          status (tap one to manage it, or add a new one), their latest bookings with
-//          their own share, and a way into the promotions. Requesting payouts is done on
-//          the website.
+//          their own share and, once the renter has the car, an earnings statement, and a
+//          way into the promotions. Requesting payouts is done on the website.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
@@ -132,6 +132,7 @@ export default function OwnerScreen() {
       ) : (
         bookings.map((booking) => {
           const label = statusLabel(booking.status);
+          const hasStatement = booking.status === 'in_progress' || booking.status === 'completed';
           return (
             <Card key={booking.id}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -144,6 +145,15 @@ export default function OwnerScreen() {
                 {booking.renterFirstName} · {formatDate(booking.startDate)} to {formatDate(booking.endDate)}
               </Muted>
               <Muted>Your share {formatMoney(booking.ownerShareMinor, booking.currency)}</Muted>
+              {hasStatement ? (
+                <View style={{ marginTop: 8 }}>
+                  <Button
+                    title="Earnings statement"
+                    kind="ghost"
+                    onPress={() => nav.push({ name: 'receipt', bookingId: booking.id, kind: 'owner_statement' })}
+                  />
+                </View>
+              ) : null}
             </Card>
           );
         })

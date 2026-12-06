@@ -1,7 +1,8 @@
 // Project: Via Nostra
 // File: mobile/src/screens/NewCarScreen.tsx
 // Purpose: The form to add a car: its make, model, year, plate and facts, and its daily
-//          price and deposit (typed in normal money, for example 50 or 50.00). The car
+//          price and deposit (typed in normal money, for example 5000). The currency
+//          starts as Kenyan shillings, which M-Pesa needs in whole shillings. The car
 //          starts as a draft, and the next screen is where photos and documents are
 //          added. The API checks everything again.
 
@@ -36,7 +37,7 @@ export default function NewCarScreen() {
   const [seats, setSeats] = useState('5');
   const [transmission, setTransmission] = useState('automatic');
   const [fuel, setFuel] = useState('petrol');
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrency] = useState('KES');
   const [price, setPrice] = useState('');
   const [deposit, setDeposit] = useState('');
   const [description, setDescription] = useState('');
@@ -46,8 +47,12 @@ export default function NewCarScreen() {
   async function create() {
     const dailyPriceMinor = toMinor(price);
     const depositMinor = deposit.trim() === '' ? undefined : toMinor(deposit);
-    if (dailyPriceMinor === null || (depositMinor === null)) {
-      setMessage('Write the prices as numbers, like 50 or 50.25.');
+    if (dailyPriceMinor === null || depositMinor === null) {
+      setMessage('Write the prices as numbers, like 5000.');
+      return;
+    }
+    if (currency.trim().toUpperCase() === 'KES' && (dailyPriceMinor % 100 !== 0 || (depositMinor ?? 0) % 100 !== 0)) {
+      setMessage('In Kenyan shillings, prices must be whole shillings (for example 5000), because M-Pesa cannot take cents.');
       return;
     }
     if (!/^\d{4}$/.test(year.trim()) || !/^\d{1,2}$/.test(seats.trim())) {
@@ -100,7 +105,7 @@ export default function NewCarScreen() {
             <Input label="Seats" value={seats} onChangeText={setSeats} keyboardType="number-pad" maxLength={2} />
           </View>
         </View>
-        <Input label="Number plate" value={plate} onChangeText={setPlate} autoCapitalize="characters" autoCorrect={false} />
+        <Input label="Number plate" value={plate} onChangeText={setPlate} autoCapitalize="characters" autoCorrect={false} placeholder="KDA 123A" />
         <Input label="Colour (optional)" value={color} onChangeText={setColor} />
 
         <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 8 }}>Gearbox</Text>
@@ -119,8 +124,8 @@ export default function NewCarScreen() {
 
       <Card>
         <Input label="Currency (3 letters)" value={currency} onChangeText={setCurrency} autoCapitalize="characters" maxLength={3} autoCorrect={false} />
-        <Input label="Price per day" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="50" />
-        <Input label="Refundable deposit (optional)" value={deposit} onChangeText={setDeposit} keyboardType="decimal-pad" placeholder="200" />
+        <Input label="Price per day" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="5000" />
+        <Input label="Refundable deposit (optional)" value={deposit} onChangeText={setDeposit} keyboardType="decimal-pad" placeholder="20000" />
         <Input label="Description (optional)" value={description} onChangeText={setDescription} multiline maxLength={2000} style={{ minHeight: 80 }} />
         <Muted>Via Nostra keeps a commission from each rental. You see your share on every booking.</Muted>
       </Card>

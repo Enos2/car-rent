@@ -1,10 +1,10 @@
 // Project: Via Nostra
 // File: backend/src/payouts/routes.ts
-// Purpose: The web addresses for owner money: an owner sees their balance and asks
-//          for a payout (and is told at once, with the destination hidden, so a stolen
-//          login cannot cash out unnoticed); finance staff review payouts and see the
-//          platform's totals and the ledger. Finance staff cannot approve their own
-//          payout.
+// Purpose: The web addresses for money: an owner sees their balance and asks for a payout
+//          (and is told at once, with the destination hidden, so a stolen login cannot
+//          cash out unnoticed); finance staff review payouts, see the platform's totals
+//          and the ledger, and see the M-Pesa refunds still to send by hand and mark them
+//          as sent. Finance staff cannot approve their own payout.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -14,6 +14,7 @@ import { idParamSchema, paginationSchema, sendError, sendValidationError } from 
 import { notify } from '../notifications/service.js';
 import { getOwnerBalances, getPlatformBalances, listLedgerTransactions } from '../payments/ledger.js';
 import { getPaymentProvider } from '../payments/provider.js';
+import { listRefundsDue, markRefundSent } from '../payments/refunds.js';
 import { listPayouts, markPayoutPaid, rejectPayout, requestPayout } from './repository.js';
 import type { DecisionOutcome } from './repository.js';
 
@@ -24,6 +25,15 @@ const requestSchema = z.strictObject({
 });
 
 const rejectSchema = z.strictObject({ reason: z.string().trim().min(5).max(500) });
+
+// The code M-Pesa shows after money is sent, for example QGH7ABC123.
+const sentSchema = z.strictObject({
+  mpesaCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{8,14}$/, 'must be the M-Pesa code, 8 to 14 letters and numbers'),
+});
 
 const statusSchema = z.enum(['requested', 'paid', 'rejected']);
 const ownerListSchema = paginationSchema.extend({ status: statusSchema.optional() });
@@ -174,6 +184,52 @@ export async function payoutRoutes(app: FastifyInstance): Promise<void> {
         ip: request.ip,
       });
       return { payout: outcome.payout };
+    },
+  );
+
+  // M-Pesa refunds are recorded by the system and sent by hand by finance staff.
+  app.get('/admin/refunds-due', { preHandler: requirePermission('finance.read') }, async (request, reply) => {
+    const query = paginationSchema.safeParse(request.query);
+    if (!query.success) {
+      return sendValidationError(reply, query.error);
+    }
+    const { items, total } = await listRefundsDue(query.data.limit, query.data.offset);
+    return { items, total, limit: query.data.limit, offset: query.data.offset };
+  });
+
+  app.post(
+    '/admin/refunds/:id/sent',
+    { preHandler: requirePermission('finance.manage') },
+    async (request, reply) => {
+      const params = idParamSchema.safeParse(request.params);
+      if (!params.success) {
+        return sendValidationError(reply, params.error);
+      }
+      const body = sentSchema.safeParse(request.body);
+      if (!body.success) {
+        return sendValidationError(reply, body.error);
+      }
+      const actor = currentAccount(request);
+      const sent = await markRefundSent(params.data.id, body.data.mpesaCode);
+      if (!sent) {
+        return sendError(reply, 404, 'Not Found', 'This refund was not found, or it was already marked as sent');
+      }
+      await recordAudit({
+        actorId: actor.id,
+        action: 'refund.sent',
+        entityType: 'payment',
+        entityId: params.data.id,
+        metadata: { bookingId: sent.bookingId, amountMinor: sent.amountMinor, mpesaCode: body.data.mpesaCode },
+        ip: request.ip,
+      });
+      await notify({
+        userId: sent.renterId,
+        kind: 'booking',
+        title: 'Your refund was sent',
+        body: `${(sent.amountMinor / 100).toFixed(2)} ${sent.currency} was sent to your M-Pesa number. M-Pesa code: ${body.data.mpesaCode}.`,
+        link: `/bookings/${sent.bookingId}`,
+      });
+      return { ok: true };
     },
   );
 
