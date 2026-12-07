@@ -1,7 +1,9 @@
 // Project: Via Nostra
 // File: frontend/app/owner/payouts/page.tsx
 // Purpose: The owner's money page: the balance that can be withdrawn, a form to
-//          request a payout, and the history of payouts with their status.
+//          request a payout, a way to download a monthly statement as a PDF, and the
+//          history of payouts with their status (and the M-Pesa code of the money once
+//          it was sent).
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -41,7 +43,9 @@ export default async function OwnerPayoutsPage({
     apiRequest<PayoutListResponse>('/payouts?limit=50', { token }),
   ]);
   const balances = balance.ok ? balance.data.balances : [];
-  const defaultCurrency = balances.find((entry) => entry.availableMinor > 0)?.currency ?? 'USD';
+  const defaultCurrency = balances.find((entry) => entry.availableMinor > 0)?.currency ?? 'KES';
+  // This month, in Nairobi time (UTC+3), for the statement form.
+  const thisMonth = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 7);
 
   return (
     <div className="container page">
@@ -54,6 +58,7 @@ export default async function OwnerPayoutsPage({
         <Link href="/owner/payouts" className="active">
           Payouts
         </Link>
+        <Link href="/owner/promotions">Promotions</Link>
       </div>
 
       <Flash notice={firstParam(query.notice)} error={firstParam(query.error)} />
@@ -105,12 +110,15 @@ export default async function OwnerPayoutsPage({
                 id="destination"
                 name="destination"
                 type="text"
-                placeholder="Phone number or bank account"
+                placeholder="Your M-Pesa number, for example 0712 345 678"
                 minLength={3}
                 maxLength={120}
                 required
               />
-              <p className="hint">Our finance team reviews every payout before it is paid.</p>
+              <p className="hint">
+                Our finance team reviews every payout before it is paid. You will be told as soon as you
+                ask, so if you did not ask for a payout, change your password at once.
+              </p>
             </div>
           </div>
           <button type="submit" className="btn btn-primary">
@@ -122,6 +130,35 @@ export default async function OwnerPayoutsPage({
           Only verified owners can request a payout. <Link href="/verify">Verify your identity</Link>
         </div>
       )}
+
+      <form method="get" action="/owner/payouts/statement" className="form-panel">
+        <h2>Monthly statement</h2>
+        <p className="hint">
+          Your balance at the start and end of the month, what you earned from each rental, and your
+          payouts with their M-Pesa codes. It is not a tax invoice.
+        </p>
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="month">Month</label>
+            <input id="month" name="month" type="month" defaultValue={thisMonth} max={thisMonth} required />
+          </div>
+          <div className="field">
+            <label htmlFor="statement-currency">Currency</label>
+            <input
+              id="statement-currency"
+              name="currency"
+              type="text"
+              defaultValue={defaultCurrency}
+              minLength={3}
+              maxLength={3}
+              required
+            />
+          </div>
+        </div>
+        <button type="submit" className="btn btn-ghost">
+          Download statement (PDF)
+        </button>
+      </form>
 
       <h2>History</h2>
       {!payouts.ok ? (
@@ -144,12 +181,17 @@ export default async function OwnerPayoutsPage({
             <tbody>
               {payouts.data.items.map((payout) => {
                 const status = PAYOUT_STATUS[payout.status];
+                const showCode =
+                  payout.status === 'paid' &&
+                  payout.providerReference !== null &&
+                  !payout.providerReference.startsWith('test');
                 return (
                   <tr key={payout.id}>
                     <td>{formatDateTime(payout.createdAt)}</td>
                     <td>{payout.destination}</td>
                     <td>
                       <span className={status?.badge ?? 'badge'}>{status?.label ?? payout.status}</span>
+                      {showCode ? <p className="hint mono">M-Pesa code {payout.providerReference}</p> : null}
                       {payout.rejectionReason ? (
                         <p className="hint">{payout.rejectionReason}</p>
                       ) : null}
