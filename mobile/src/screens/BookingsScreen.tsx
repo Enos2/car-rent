@@ -4,8 +4,8 @@
 //          the buttons that fit the stage: pay (asking for the M-Pesa phone number when
 //          the site uses M-Pesa, then waiting for the payment to be confirmed with the
 //          screen refreshing by itself), see the receipt once paid, confirm that the car
-//          was received, or cancel. For test payments it also shows buttons that play the
-//          payment provider.
+//          was received, report a problem while the rental is under way or after it, or
+//          cancel. For test payments it also shows buttons that play the payment provider.
 
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -15,6 +15,10 @@ import { useNav } from '../nav';
 import { colors } from '../theme';
 import type { BookingDetail, BookingStatus } from '../types';
 import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '../ui';
+
+// A dispute can be opened while a rental is under way and for a while after it (the API
+// checks the exact window).
+const DISPUTE_STATUSES: BookingStatus[] = ['handed_over', 'in_progress', 'completed'];
 
 export function statusLabel(status: BookingStatus): { text: string; tone: 'neutral' | 'ok' | 'warn' | 'bad' } {
   switch (status) {
@@ -122,6 +126,11 @@ export default function BookingScreen({ id }: { id: string }) {
         {booking.paidAt ? (
           <View style={{ marginTop: 10 }}>
             <Button title="See your receipt" kind="ghost" onPress={() => nav.push({ name: 'receipt', bookingId: booking.id, kind: 'payment' })} />
+          </View>
+        ) : null}
+        {DISPUTE_STATUSES.includes(booking.status) ? (
+          <View style={{ marginTop: booking.paidAt ? 0 : 10 }}>
+            <Button title="Report a problem" kind="ghost" onPress={() => nav.push({ name: 'newDispute', bookingId: booking.id })} />
           </View>
         ) : null}
       </Card>

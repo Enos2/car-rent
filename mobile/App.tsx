@@ -167,7 +167,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       screen = <DisputesScreen />;
       break;
     case 'newDispute':
-      screen = <NewDisputeScreen />;
+      screen = <NewDisputeScreen key={route.bookingId ?? 'new'} bookingId={route.bookingId} />;
       break;
     case 'dispute':
       screen = <DisputeScreen key={route.id} id={route.id} />;
