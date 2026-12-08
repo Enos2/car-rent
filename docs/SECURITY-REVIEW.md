@@ -19,6 +19,10 @@ pay for a professional test of the live site.
 - **Identity documents.** Only verification officers can open them, every view is written to the
   audit log, nobody can approve their own verification, files are checked by their real type, and
   email must be confirmed before uploading.
+- **Who can change accounts.** Only a super admin holds `users.manage` (suspend, reactivate) and
+  `staff.manage` (give or take staff ranks). Nobody can change their own ranks or suspend themselves,
+  every change needs a reason or is recorded in the audit log, and suspension takes effect on the
+  very next request (and stops refresh tokens and push notifications).
 
 ## Found and fixed
 
@@ -26,14 +30,20 @@ pay for a professional test of the live site.
    to their own account and the owner would hear nothing until it was paid. Now a payout request
    immediately sends the owner a security alert (in the app, by push and by email, which cannot be
    switched off), with the destination hidden except its last 4 characters.
+2. **Two super admins could remove each other at the same moment**, or one could suspend while the
+   other demoted, leaving nobody with access to the staff tools. The "at least one super admin" check
+   and the change now happen together under a lock, and only active super admins are counted
+   (`backend/src/admin/safeguards.ts`, tested in `admin-safeguards.test.ts`).
+3. **A deleted account could be reactivated**, and staff ranks could be given to an inactive account
+   that someone reactivates later. Both are now refused. Taking ranks away from an inactive account
+   is still allowed.
 
 ## Found, to fix with the real payment provider (before real money)
 
-2. **Paying out can happen twice.** `markPayoutPaid` (`backend/src/payouts/repository.ts`) asks the
-   payment provider to send the money while the database transaction is still open. If the provider
-   sends the money and the database then fails to save, the payout still looks unpaid, and paying it
-   again sends the money twice. The test provider does not care, a real one does. The real provider
-   adapter must:
+4. **Paying out automatically could happen twice.** `markPayoutPaid` (`backend/src/payouts/repository.ts`)
+   asks the payment provider to send the money while the database transaction is still open. With
+   M-Pesa today this does not matter, because payouts are sent by hand and the provider call only
+   makes a placeholder. But if automatic payouts are ever added (M-Pesa B2C), the adapter must:
    - add a **processing** state, saved to the database **before** the provider is called, so a
      second click is refused while a payout is being sent;
    - send the payout's id to the provider as its **idempotency key**, so the provider itself refuses
@@ -42,11 +52,19 @@ pay for a professional test of the live site.
      processing for a person to check against the provider's own records;
    - get a test for each of the points above.
 
+## Things to know, not changed
+
+- Support agents and verification officers can read every user's email and phone number
+  (`users.read`). Support needs it; verification officers may not need the phone number.
+- M-Pesa's callback is not signed by Safaricom. It is protected by a long secret in its address and
+  by the provider-side check (the system asks Safaricom itself about every payment that waits too
+  long). At launch, also allow only Safaricom's callback IP addresses at your host (see `docs/MPESA.md`).
+
 ## Not reviewed yet
 
-The staff routes for users, cars, bookings and hubs, the report and blog routes, and the file
-download routes for photos. They have tests for who can open them, but they have not had this
-line-by-line read.
+The staff routes for bookings, cars and hubs, the report and blog routes, and the file download
+routes for photos. They have tests for who can open them, but they have not had this line-by-line
+read.
 
 ## Before launch
 

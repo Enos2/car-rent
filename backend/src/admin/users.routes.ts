@@ -2,7 +2,9 @@
 // File: backend/src/admin/users.routes.ts
 // Purpose: Staff tools for managing accounts: search users, give or remove staff
 //          ranks (super admin only), suspend or reactivate accounts, and read the
-//          audit log. Every change is recorded in the audit log.
+//          audit log. The site can never be left without an active super admin, even
+//          when two super admins act at the same moment, and a deleted account cannot be
+//          reactivated. Every change is recorded in the audit log.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -16,14 +18,10 @@ import {
   sendError,
   sendValidationError,
 } from '../http.js';
-import {
-  countUsersWithRole,
-  findUserById,
-  listUsers,
-  setUserActive,
-  setUserRoles,
-} from '../users/repository.js';
+import { findUserById, listUsers } from '../users/repository.js';
 import type { UserRole } from '../users/repository.js';
+import { replaceRolesSafely, setActiveSafely } from './safeguards.js';
+import type { SafeguardOutcome } from './safeguards.js';
 
 const listQuerySchema = paginationSchema.extend({
   search: z.string().trim().min(1).max(100).optional(),
@@ -48,6 +46,19 @@ const auditQuerySchema = paginationSchema.extend({
   entityType: z.string().trim().min(1).max(50).optional(),
   actorId: z.uuid().optional(),
 });
+
+function refusal(reply: Parameters<typeof sendError>[0], outcome: Extract<SafeguardOutcome, { ok: false }>) {
+  switch (outcome.reason) {
+    case 'not_found':
+      return sendError(reply, 404, 'Not Found', 'User not found');
+    case 'last_super_admin':
+      return sendError(reply, 409, 'Conflict', 'There must always be at least one active super admin');
+    case 'deleted':
+      return sendError(reply, 409, 'Conflict', 'A deleted account cannot be given ranks or reactivated');
+    case 'inactive':
+      return sendError(reply, 409, 'Conflict', 'Staff ranks can only be given to active accounts. Reactivate the account first');
+  }
+}
 
 export async function adminUserRoutes(app: FastifyInstance): Promise<void> {
   app.get('/admin/users', { preHandler: requirePermission('users.read') }, async (request, reply) => {
@@ -97,13 +108,12 @@ export async function adminUserRoutes(app: FastifyInstance): Promise<void> {
       const publicRoles = target.roles.filter((role) => role === 'renter' || role === 'owner');
       const newRoles: UserRole[] = [...publicRoles, ...staffRoles];
 
-      const losesSuperAdmin =
-        target.roles.includes('super_admin') && !staffRoles.includes('super_admin');
-      if (losesSuperAdmin && (await countUsersWithRole('super_admin')) <= 1) {
-        return sendError(reply, 409, 'Conflict', 'There must always be at least one super admin');
+      // The check and the change happen together, so two super admins acting at the same
+      // moment cannot both succeed in removing each other.
+      const outcome = await replaceRolesSafely(target.id, newRoles);
+      if (!outcome.ok) {
+        return refusal(reply, outcome);
       }
-
-      const updated = await setUserRoles(target.id, newRoles);
       await recordAudit({
         actorId: actor.id,
         action: 'user.staff_roles.changed',
@@ -112,7 +122,7 @@ export async function adminUserRoutes(app: FastifyInstance): Promise<void> {
         metadata: { before: target.roles, after: newRoles },
         ip: request.ip,
       });
-      return { user: updated };
+      return { user: await findUserById(target.id) };
     },
   );
 
@@ -133,16 +143,17 @@ export async function adminUserRoutes(app: FastifyInstance): Promise<void> {
       if (params.data.id === actor.id) {
         return sendError(reply, 400, 'Bad Request', 'You cannot suspend your own account');
       }
-      const updated = await setUserActive(params.data.id, body.data.isActive);
-      if (!updated) {
-        return sendError(reply, 404, 'Not Found', 'User not found');
+      const outcome = await setActiveSafely(params.data.id, body.data.isActive);
+      if (!outcome.ok) {
+        return refusal(reply, outcome);
       }
 
+      const updated = await findUserById(params.data.id);
       await recordAudit({
         actorId: actor.id,
         action: body.data.isActive ? 'user.reactivated' : 'user.suspended',
         entityType: 'user',
-        entityId: updated.id,
+        entityId: params.data.id,
         metadata: { reason: body.data.reason },
         ip: request.ip,
       });
