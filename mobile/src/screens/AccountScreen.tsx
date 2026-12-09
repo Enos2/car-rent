@@ -1,13 +1,15 @@
 // Project: Via Nostra
 // File: mobile/src/screens/AccountScreen.tsx
-// Purpose: The person's account: their name, email and verification status, a button to
-//          turn push notifications on for this phone, what to do on the website
-//          (identity verification, owner tools, security settings), and the button to
+// Purpose: The person's account: their name, email and verification status (refreshed
+//          each time the screen opens), a button to verify their identity, a way into
+//          their disputes, a button to turn push notifications on for this phone, what
+//          to do on the website (owner tools and security settings), and the button to
 //          log out of this device.
 
 import { useEffect, useState } from 'react';
 import { Linking, ScrollView, Text } from 'react-native';
 import { API_URL, WEB_URL } from '../config';
+import { useNav } from '../nav';
 import { enablePush, isPushOn } from '../push';
 import { useSession } from '../session';
 import { colors } from '../theme';
@@ -21,7 +23,8 @@ const STATUS: Record<string, { text: string; tone: 'neutral' | 'ok' | 'warn' | '
 };
 
 export default function AccountScreen() {
-  const { user, logout } = useSession();
+  const nav = useNav();
+  const { user, logout, refresh } = useSession();
   const [pushOn, setPushOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -29,7 +32,8 @@ export default function AccountScreen() {
 
   useEffect(() => {
     void isPushOn().then(setPushOn);
-  }, []);
+    void refresh();
+  }, [refresh]);
 
   if (!user) {
     return null;
@@ -55,9 +59,6 @@ export default function AccountScreen() {
     <ScrollView contentContainerStyle={{ padding: 16 }}>
       <Heading>Hello, {user.fullName}</Heading>
 
-      {user.verificationStatus !== 'verified' ? (
-        <Message text="You must be verified before you can book a car. Upload your documents on the website." tone="info" />
-      ) : null}
       {!user.emailVerified ? (
         <Message text="Please confirm your email address with the link we sent you. You need it to upload identity documents." tone="info" />
       ) : null}
@@ -66,7 +67,18 @@ export default function AccountScreen() {
         <Badge text={status.text} tone={status.tone} />
         <Text style={{ color: colors.text, marginTop: 10 }}>{user.email}</Text>
         <Muted>Roles: {user.roles.join(', ')}</Muted>
+        {user.verificationStatus !== 'verified' ? (
+          <>
+            <Muted>You must be verified before you can book or list a car.</Muted>
+            <Button
+              title={user.verificationStatus === 'pending' ? 'See your verification' : 'Verify your identity'}
+              onPress={() => nav.push({ name: 'verify' })}
+            />
+          </>
+        ) : null}
       </Card>
+
+      <Button title="My disputes" kind="ghost" onPress={() => nav.push({ name: 'disputes' })} />
 
       <Card>
         <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 6 }}>Notifications</Text>
@@ -81,7 +93,7 @@ export default function AccountScreen() {
         )}
       </Card>
 
-      <Button title="Verify, owner tools and security (website)" kind="ghost" onPress={() => void Linking.openURL(`${WEB_URL}/account`)} />
+      <Button title="Owner tools and security (website)" kind="ghost" onPress={() => void Linking.openURL(`${WEB_URL}/account`)} />
       <Button title="Log out of this device" kind="danger" onPress={() => void logout()} />
       <Muted>Server: {API_URL}</Muted>
     </ScrollView>
