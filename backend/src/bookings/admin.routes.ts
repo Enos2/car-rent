@@ -1,14 +1,17 @@
 // Project: Via Nostra
 // File: backend/src/bookings/admin.routes.ts
-// Purpose: The staff tools for bookings: list and open bookings, the hub hand-over
-//          of a car to a renter, the return of a car (with the deposit settlement),
-//          and cancelling a booking. Every action is audited.
+// Purpose: The staff tools for bookings: list and open bookings, the hub hand-over of a
+//          car to a renter, the return of a car (with the deposit settlement, where any
+//          deduction needs a written reason and the renter is told at once), and
+//          cancelling a booking (never one the staff member is part of). Every action is
+//          audited.
 
 import type { FastifyInstance } from 'fastify';
 import { recordAudit } from '../audit/audit.js';
 import { currentAccount, requirePermission } from '../auth/guards.js';
 import { mayWorkAtHub } from '../hubs/access.js';
 import { idParamSchema, sendError, sendValidationError } from '../http.js';
+import { notify } from '../notifications/service.js';
 import { getPaymentProvider } from '../payments/provider.js';
 import {
   cancelBooking,
@@ -25,6 +28,8 @@ import {
   handoverSchema,
   returnSchema,
 } from './schemas.js';
+
+const MIN_DEDUCTION_REASON = 5;
 
 export async function adminBookingRoutes(app: FastifyInstance): Promise<void> {
   app.get('/admin/bookings', { preHandler: requirePermission('bookings.read') }, async (request, reply) => {
@@ -126,6 +131,13 @@ export async function adminBookingRoutes(app: FastifyInstance): Promise<void> {
         return sendError(reply, 403, 'Forbidden', 'You are not assigned to this booking\'s hub');
       }
 
+      // Money kept from a deposit must always come with an explanation the renter can read.
+      const deduction = body.data.deductionMinor;
+      const reason = (body.data.deductionReason ?? '').trim();
+      if (deduction > 0 && reason.length < MIN_DEDUCTION_REASON) {
+        return sendError(reply, 400, 'Bad Request', 'Explain why part of the deposit is kept (at least 5 characters)');
+      }
+
       const outcome = await returnBooking({
         bookingId: booking.id,
         staffId: actor.id,
@@ -152,6 +164,18 @@ export async function adminBookingRoutes(app: FastifyInstance): Promise<void> {
         },
         ip: request.ip,
       });
+
+      // Tell the renter straight away what was kept and how to dispute it.
+      if (deduction > 0) {
+        const item = await getBookingItem(booking.id);
+        await notify({
+          userId: booking.renterId,
+          kind: 'booking',
+          title: 'Part of your deposit was kept',
+          body: `${(deduction / 100).toFixed(2)} ${item?.currency.trim() ?? ''} was kept from your deposit${item ? ` for the ${item.carMake} ${item.carModel}` : ''}: ${reason}. If you disagree, open "Report a problem" on the booking within 14 days.`,
+          link: `/bookings/${booking.id}`,
+        });
+      }
       return { booking: outcome.booking, depositRefundedMinor: outcome.refundMinor ?? 0 };
     },
   );
@@ -169,6 +193,17 @@ export async function adminBookingRoutes(app: FastifyInstance): Promise<void> {
         return sendValidationError(reply, body.error);
       }
       const actor = currentAccount(request);
+
+      // A staff cancellation always refunds in full, so staff must not use it on their own
+      // booking, where the normal cancellation rules apply.
+      const booking = await getBooking(params.data.id);
+      if (!booking) {
+        return sendError(reply, 404, 'Not Found', 'Booking not found');
+      }
+      if (booking.renterId === actor.id || booking.ownerId === actor.id) {
+        return sendError(reply, 403, 'Forbidden', 'You cannot cancel your own booking as staff. Cancel it from your own bookings page');
+      }
+
       const outcome = await cancelBooking({
         bookingId: params.data.id,
         by: 'staff',
