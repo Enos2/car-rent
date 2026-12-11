@@ -91,6 +91,10 @@ export async function disablePush(): Promise<void> {
 
 // Turns the link in a notification (the same links the website uses) into an app screen.
 export function linkToRoute(link: string): Route | null {
+  const chat = /^\/bookings\/([0-9a-f-]{36})\/messages$/i.exec(link);
+  if (chat?.[1]) {
+    return { name: 'chat', bookingId: chat[1] };
+  }
   const booking = /^\/bookings\/([0-9a-f-]{36})$/i.exec(link);
   if (booking?.[1]) {
     return { name: 'booking', id: booking[1] };
@@ -98,6 +102,16 @@ export function linkToRoute(link: string): Route | null {
   const car = /^\/owner\/cars\/([0-9a-f-]{36})$/i.exec(link);
   if (car?.[1]) {
     return { name: 'manageCar', id: car[1] };
+  }
+  const dispute = /^\/disputes\/([0-9a-f-]{36})$/i.exec(link);
+  if (dispute?.[1]) {
+    return { name: 'dispute', id: dispute[1] };
+  }
+  if (link === '/disputes') {
+    return { name: 'disputes' };
+  }
+  if (link === '/verify') {
+    return { name: 'verify' };
   }
   if (link === '/owner/bookings' || link === '/owner/payouts' || link.startsWith('/owner/cars')) {
     return { name: 'owner' };

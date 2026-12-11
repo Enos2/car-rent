@@ -2,8 +2,9 @@
 // File: mobile/src/screens/OwnerScreen.tsx
 // Purpose: The owner's home in the app: what can be withdrawn, their cars with their
 //          status (tap one to manage it, or add a new one), their latest bookings with
-//          their own share and, once the renter has the car, an earnings statement, and a
-//          way into the promotions. Requesting payouts is done on the website.
+//          their own share, a way to message the renter and, once the renter has the
+//          car, an earnings statement, and a way into the promotions. Requesting
+//          payouts is done on the website.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
@@ -15,7 +16,7 @@ import { useNav } from '../nav';
 import { colors } from '../theme';
 import type { OwnerBalance, OwnerBooking, OwnerCar } from '../types';
 import { Badge, Button, Card, Heading, Message, Muted, Spinner } from '../ui';
-import { statusLabel } from './BookingScreen';
+import { CHAT_STATUSES, statusLabel } from './BookingScreen';
 
 export default function OwnerScreen() {
   const nav = useNav();
@@ -119,7 +120,7 @@ export default function OwnerScreen() {
                 <Muted>
                   {car.plateNumber} · {formatMoney(car.dailyPriceMinor, car.currency)} / day
                 </Muted>
-                <Muted>Tap to manage</Muted>
+                <Muted>Tap to manage, and to block dates</Muted>
               </Card>
             </Pressable>
           );
@@ -145,14 +146,17 @@ export default function OwnerScreen() {
                 {booking.renterFirstName} · {formatDate(booking.startDate)} to {formatDate(booking.endDate)}
               </Muted>
               <Muted>Your share {formatMoney(booking.ownerShareMinor, booking.currency)}</Muted>
-              {hasStatement ? (
+              {CHAT_STATUSES.includes(booking.status) ? (
                 <View style={{ marginTop: 8 }}>
-                  <Button
-                    title="Earnings statement"
-                    kind="ghost"
-                    onPress={() => nav.push({ name: 'receipt', bookingId: booking.id, kind: 'owner_statement' })}
-                  />
+                  <Button title="Message the renter" kind="ghost" onPress={() => nav.push({ name: 'chat', bookingId: booking.id })} />
                 </View>
+              ) : null}
+              {hasStatement ? (
+                <Button
+                  title="Earnings statement"
+                  kind="ghost"
+                  onPress={() => nav.push({ name: 'receipt', bookingId: booking.id, kind: 'owner_statement' })}
+                />
               ) : null}
             </Card>
           );

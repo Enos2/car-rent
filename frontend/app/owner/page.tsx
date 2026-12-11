@@ -1,8 +1,9 @@
 // Project: Via Nostra
 // File: frontend/app/owner/page.tsx
 // Purpose: The owner dashboard: balance, live cars and latest bookings at a glance,
-//          and the list of the owner's cars with their status and a link to manage
-//          each one.
+//          and the list of the owner's cars with their status, a link to manage each
+//          one and (for cars that can be booked) a link to its calendar for blocking
+//          dates.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -68,6 +69,7 @@ export default async function OwnerPage({
         </Link>
         <Link href="/owner/bookings">Bookings</Link>
         <Link href="/owner/payouts">Payouts</Link>
+        <Link href="/owner/promotions">Promotions</Link>
       </div>
 
       <Flash notice={firstParam(query.notice)} error={firstParam(query.error)} />
@@ -75,6 +77,12 @@ export default async function OwnerPage({
       {user.verificationStatus !== 'verified' ? (
         <div className="callout">
           You must be verified before you can list a car. <Link href="/verify">Verify your identity</Link>
+        </div>
+      ) : null}
+
+      {liveCount > 0 ? (
+        <div className="callout">
+          Want more bookings? <Link href="/owner/promotions">Promote a live car in the home feed.</Link>
         </div>
       ) : null}
 
@@ -139,7 +147,12 @@ export default async function OwnerPage({
                   <td className="num">
                     <Link href={`/owner/cars/${car.id}`} className="btn btn-ghost btn-small">
                       Manage
-                    </Link>
+                    </Link>{' '}
+                    {car.status === 'live' || car.status === 'paused' ? (
+                      <Link href={`/owner/cars/${car.id}/calendar`} className="btn btn-ghost btn-small">
+                        Calendar
+                      </Link>
+                    ) : null}
                   </td>
                 </tr>
               ))}

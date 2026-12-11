@@ -1,17 +1,28 @@
 // Project: Via Nostra
 // File: mobile/src/screens/BookingScreen.tsx
 // Purpose: One booking: its status, dates, price and the hub to collect the car from, and
-//          the buttons that fit the stage: pay (waiting for the payment provider, with
-//          the screen refreshing by itself), confirm that the car was received, or
-//          cancel. For test payments it also shows buttons that play the provider.
+//          the buttons that fit the stage: pay (asking for the M-Pesa phone number when
+//          the site uses M-Pesa, then waiting for the payment to be confirmed with the
+//          screen refreshing by itself), see the receipt once paid, message the owner,
+//          confirm that the car was received, report a problem while the rental is under
+//          way or after it, or cancel. For test payments it also shows buttons that play
+//          the payment provider.
 
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { describeError, request } from '../api';
 import { formatDate, formatDateTime, formatMoney } from '../format';
+import { useNav } from '../nav';
 import { colors } from '../theme';
 import type { BookingDetail, BookingStatus } from '../types';
 import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '../ui';
+
+// A dispute can be opened while a rental is under way and for a while after it (the API
+// checks the exact window).
+const DISPUTE_STATUSES: BookingStatus[] = ['handed_over', 'in_progress', 'completed'];
+
+// The bookings where the renter and the owner can write to each other.
+export const CHAT_STATUSES: BookingStatus[] = ['confirmed', 'handed_over', 'in_progress', 'completed'];
 
 export function statusLabel(status: BookingStatus): { text: string; tone: 'neutral' | 'ok' | 'warn' | 'bad' } {
   switch (status) {
@@ -33,6 +44,7 @@ export function statusLabel(status: BookingStatus): { text: string; tone: 'neutr
 }
 
 export default function BookingScreen({ id }: { id: string }) {
+  const nav = useNav();
   const [data, setData] = useState<BookingDetail | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,6 +52,7 @@ export default function BookingScreen({ id }: { id: string }) {
   const [tone, setTone] = useState<'ok' | 'error' | 'info'>('info');
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
+  const [phone, setPhone] = useState('');
 
   const load = useCallback(async () => {
     const result = await request<BookingDetail>(`/bookings/${encodeURIComponent(id)}`);
@@ -88,6 +101,9 @@ export default function BookingScreen({ id }: { id: string }) {
   }
 
   const { booking, hub, paymentAttempt: attempt } = data;
+  const provider = data.payment?.provider ?? '';
+  const askPhone = provider === 'mpesa';
+  const isTest = provider.startsWith('test');
   const label = statusLabel(booking.status);
   const total = booking.subtotalMinor + booking.depositMinor;
   const base = `/bookings/${encodeURIComponent(booking.id)}`;
@@ -111,6 +127,16 @@ export default function BookingScreen({ id }: { id: string }) {
           Rental {formatMoney(booking.subtotalMinor, booking.currency)} + refundable deposit {formatMoney(booking.depositMinor, booking.currency)}
         </Muted>
         {booking.refundMinor !== null ? <Muted>Refunded to you: {formatMoney(booking.refundMinor, booking.currency)}</Muted> : null}
+        <View style={{ height: 10 }} />
+        {booking.paidAt ? (
+          <Button title="See your receipt" kind="ghost" onPress={() => nav.push({ name: 'receipt', bookingId: booking.id, kind: 'payment' })} />
+        ) : null}
+        {CHAT_STATUSES.includes(booking.status) ? (
+          <Button title="Message the owner" kind="ghost" onPress={() => nav.push({ name: 'chat', bookingId: booking.id })} />
+        ) : null}
+        {DISPUTE_STATUSES.includes(booking.status) ? (
+          <Button title="Report a problem" kind="ghost" onPress={() => nav.push({ name: 'newDispute', bookingId: booking.id })} />
+        ) : null}
       </Card>
 
       {hub ? (
@@ -128,7 +154,10 @@ export default function BookingScreen({ id }: { id: string }) {
 
       {waiting ? (
         <Card>
-          <Message text="Waiting for your payment to be confirmed. This usually takes a few seconds, and this screen updates by itself. Please do not pay again." tone="info" />
+          <Message
+            text={`Waiting for your payment to be confirmed. ${askPhone ? 'Check your phone and enter your M-Pesa PIN to approve it. ' : ''}This usually takes a few seconds, and this screen updates by itself. Please do not pay again.`}
+            tone="info"
+          />
           {booking.expiresAt ? <Muted>The car is held for you until {formatDateTime(booking.expiresAt)}.</Muted> : null}
           {attempt?.testMode && attempt.reference ? (
             <View style={{ marginTop: 12 }}>
@@ -158,9 +187,28 @@ export default function BookingScreen({ id }: { id: string }) {
           {attempt?.status === 'failed' ? (
             <Message text={`Your last payment did not go through${attempt.failureReason ? `: ${attempt.failureReason}` : ''}. You can try again.`} tone="error" />
           ) : null}
-          <Button title={`Pay ${formatMoney(total, booking.currency)}`} loading={busy} onPress={() => void act(`${base}/pay`, undefined, 'Payment started.')} />
+          {askPhone ? (
+            <>
+              <Input label="M-Pesa phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="0712 345 678" maxLength={20} />
+              <Muted>You will get a prompt on this phone. Enter your M-Pesa PIN to approve it.</Muted>
+              <View style={{ height: 8 }} />
+            </>
+          ) : null}
+          <Button
+            title={`${askPhone ? 'Pay with M-Pesa' : 'Pay'} ${formatMoney(total, booking.currency)}`}
+            loading={busy}
+            disabled={askPhone && phone.trim().length < 9}
+            onPress={() =>
+              void act(
+                `${base}/pay`,
+                askPhone ? { phone: phone.trim() } : undefined,
+                askPhone ? 'Check your phone and enter your M-Pesa PIN.' : 'Payment started.',
+              )
+            }
+          />
           <Muted>
-            {booking.expiresAt ? `Pay before ${formatDateTime(booking.expiresAt)}. ` : ''}This is a test payment: no real money is charged.
+            {booking.expiresAt ? `Pay before ${formatDateTime(booking.expiresAt)}. ` : ''}
+            {isTest ? 'This is a test payment: no real money is charged.' : ''}
           </Muted>
         </Card>
       ) : null}

@@ -1,7 +1,8 @@
 // Project: Via Nostra
 // File: frontend/app/owner/bookings/page.tsx
 // Purpose: The owner's bookings: every booking of their cars with the renter's first
-//          name and rating, the dates, the status and the owner's share of the money.
+//          name and rating, the dates, the status and the owner's share of the money,
+//          and a link to the conversation with the renter once the booking is paid.
 //          After a rental is completed the owner can rate the renter here.
 
 import type { Metadata } from 'next';
@@ -17,6 +18,9 @@ import { requireUser } from '@/lib/session';
 import type { PendingReview } from '@/lib/trust';
 
 export const metadata: Metadata = { title: 'Owner bookings' };
+
+// The bookings where the renter and the owner can write to each other.
+const CHAT_STATUSES: string[] = ['confirmed', 'handed_over', 'in_progress', 'completed'];
 
 export default async function OwnerBookingsPage({
   searchParams,
@@ -64,6 +68,7 @@ export default async function OwnerBookingsPage({
           Bookings
         </Link>
         <Link href="/owner/payouts">Payouts</Link>
+        <Link href="/owner/promotions">Promotions</Link>
       </div>
 
       <Flash notice={firstParam(query.notice)} error={firstParam(query.error)} />
@@ -116,6 +121,11 @@ export default async function OwnerBookingsPage({
                       <span className={BOOKING_STATUS[booking.status].badge}>
                         {BOOKING_STATUS[booking.status].label}
                       </span>
+                      {CHAT_STATUSES.includes(booking.status) ? (
+                        <p>
+                          <Link href={`/bookings/${booking.id}/messages`}>Message the renter</Link>
+                        </p>
+                      ) : null}
                       {canRate.has(booking.id) ? (
                         <details className="cancel-box">
                           <summary>Rate the renter</summary>

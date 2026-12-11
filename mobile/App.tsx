@@ -21,6 +21,7 @@ import BookingScreen from './src/screens/BookingScreen';
 import BookingsScreen from './src/screens/BookingsScreen';
 import CarScreen from './src/screens/CarScreen';
 import CarsScreen from './src/screens/CarsScreen';
+import ChatScreen from './src/screens/ChatScreen';
 import DisputeScreen from './src/screens/DisputeScreen';
 import DisputesScreen from './src/screens/DisputesScreen';
 import ManageCarScreen from './src/screens/ManageCarScreen';
@@ -90,7 +91,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
   const activeTab: Tab | null =
     route.name === 'car'
       ? 'cars'
-      : route.name === 'booking'
+      : route.name === 'booking' || route.name === 'chat'
         ? 'bookings'
         : route.name === 'receipt'
           ? route.kind === 'payment'
@@ -111,6 +112,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
     car: 'Car',
     bookings: 'My bookings',
     booking: 'Booking',
+    chat: 'Messages',
     receipt: 'Receipt',
     owner: 'Owner',
     newCar: 'Add a car',
@@ -138,6 +140,9 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       break;
     case 'booking':
       screen = <BookingScreen key={route.id} id={route.id} />;
+      break;
+    case 'chat':
+      screen = <ChatScreen key={route.bookingId} bookingId={route.bookingId} />;
       break;
     case 'receipt':
       screen = <ReceiptScreen key={`${route.bookingId}-${route.kind}`} bookingId={route.bookingId} kind={route.kind} />;

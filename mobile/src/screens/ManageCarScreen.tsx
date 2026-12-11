@@ -2,9 +2,10 @@
 // File: mobile/src/screens/ManageCarScreen.tsx
 // Purpose: Managing one car: its status and what is still missing, the three documents
 //          (logbook, registration, insurance with its expiry date), the photos (add and
-//          delete), choosing the hub and sending the car for review, and pausing,
-//          resuming or removing it. What can be changed at each stage is decided by the
-//          API; this screen only shows the buttons that fit.
+//          delete), choosing the hub and sending the car for review, blocking and
+//          unblocking dates once the car can be booked, and pausing, resuming or
+//          removing it. What can be changed at each stage is decided by the API; this
+//          screen only shows the buttons that fit.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -12,7 +13,7 @@ import { authHeaders, describeError, request, uploadFile, type ApiResult, type U
 import { API_URL } from '../config';
 import { carStatusLabel } from '../carStatus';
 import { Chip } from '../chips';
-import { DATE_PATTERN, formatMoney } from '../format';
+import { DATE_PATTERN, formatDate, formatMoney } from '../format';
 import { useNav } from '../nav';
 import { pickDocument, pickPhoto } from '../pick';
 import { colors } from '../theme';
@@ -28,13 +29,20 @@ const DOCS: Array<{ type: CarDocument['docType']; label: string }> = [
 const DOCUMENT_STATUSES = ['draft', 'rejected'];
 const PHOTO_STATUSES = ['draft', 'rejected', 'paused'];
 const REMOVABLE_STATUSES = ['draft', 'rejected', 'paused', 'awaiting_dropoff'];
+const BLOCK_STATUSES = ['live', 'paused'];
+
+type Block = { id: string; startDate: string; endDate: string; note: string | null };
 
 export default function ManageCarScreen({ id }: { id: string }) {
   const nav = useNav();
   const [data, setData] = useState<OwnerCarDetail | null>(null);
   const [hubs, setHubs] = useState<Hub[]>([]);
+  const [blocks, setBlocks] = useState<Block[]>([]);
   const [hubId, setHubId] = useState('');
   const [expiry, setExpiry] = useState('');
+  const [blockStart, setBlockStart] = useState('');
+  const [blockEnd, setBlockEnd] = useState('');
+  const [blockNote, setBlockNote] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -42,9 +50,10 @@ export default function ManageCarScreen({ id }: { id: string }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const load = useCallback(async () => {
-    const [car, hubList] = await Promise.all([
+    const [car, hubList, blockList] = await Promise.all([
       request<OwnerCarDetail>(`/cars/mine/${encodeURIComponent(id)}`),
       request<{ items: Hub[] }>('/hubs', { auth: false }),
+      request<{ items: Block[] }>(`/cars/${encodeURIComponent(id)}/blocks`),
     ]);
     if (!car.ok) {
       setError(describeError(car.error));
@@ -55,6 +64,9 @@ export default function ManageCarScreen({ id }: { id: string }) {
     if (hubList.ok) {
       setHubs(hubList.data.items);
       setHubId((current) => current || hubList.data.items[0]?.id || '');
+    }
+    if (blockList.ok) {
+      setBlocks(blockList.data.items);
     }
   }, [id]);
 
@@ -99,6 +111,31 @@ export default function ManageCarScreen({ id }: { id: string }) {
     );
   }
 
+  async function addBlock() {
+    if (!DATE_PATTERN.test(blockStart.trim()) || !DATE_PATTERN.test(blockEnd.trim())) {
+      setTone('error');
+      setMessage('Write both dates like 2026-12-24.');
+      return;
+    }
+    const ok = await run(
+      () =>
+        request(`/cars/${encodeURIComponent(id)}/blocks`, {
+          method: 'POST',
+          body: {
+            startDate: blockStart.trim(),
+            endDate: blockEnd.trim(),
+            ...(blockNote.trim() ? { note: blockNote.trim() } : {}),
+          },
+        }),
+      'Those dates are blocked. Nobody can book the car on them.',
+    );
+    if (ok) {
+      setBlockStart('');
+      setBlockEnd('');
+      setBlockNote('');
+    }
+  }
+
   if (error && !data) {
     return <View style={{ padding: 16 }}><Message text={error} tone="error" /></View>;
   }
@@ -133,6 +170,40 @@ export default function ManageCarScreen({ id }: { id: string }) {
         <Message text="Approved. Bring the car to the hub you chose. It goes live after the hub inspection." tone="ok" />
       ) : null}
       {car.status === 'suspended' ? <Message text="This car was suspended by our team. Contact support." tone="error" /> : null}
+
+      {BLOCK_STATUSES.includes(car.status) ? (
+        <>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginVertical: 8 }}>Blocked dates</Text>
+          <Muted>Block days you need the car yourself, or when it is being serviced. Nobody can book it on those days.</Muted>
+          <View style={{ height: 8 }} />
+          {blocks.length === 0 ? (
+            <Muted>You have not blocked any dates.</Muted>
+          ) : (
+            blocks.map((block) => (
+              <Card key={block.id}>
+                <Text style={{ fontWeight: '700', color: colors.text }}>
+                  {formatDate(block.startDate)} to {formatDate(block.endDate)}
+                </Text>
+                {block.note ? <Muted>{block.note}</Muted> : null}
+                <View style={{ marginTop: 8 }}>
+                  <Button
+                    title="Remove this block"
+                    kind="ghost"
+                    disabled={busy}
+                    onPress={() => void run(() => request(`${base}/blocks/${encodeURIComponent(block.id)}`, { method: 'DELETE' }), 'The block was removed.')}
+                  />
+                </View>
+              </Card>
+            ))
+          )}
+          <Card>
+            <Input label="Unavailable from" value={blockStart} onChangeText={setBlockStart} placeholder="2026-12-24" autoCorrect={false} />
+            <Input label="Available again from" value={blockEnd} onChangeText={setBlockEnd} placeholder="2026-12-27" autoCorrect={false} />
+            <Input label="Note for yourself (optional)" value={blockNote} onChangeText={setBlockNote} maxLength={200} />
+            <Button title="Block these dates" loading={busy} disabled={!blockStart.trim() || !blockEnd.trim()} onPress={() => void addBlock()} />
+          </Card>
+        </>
+      ) : null}
 
       {canEditDocuments ? (
         <Card>

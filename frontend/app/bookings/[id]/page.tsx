@@ -3,8 +3,9 @@
 // Purpose: One booking: its status and timeline, the price, where to collect the car,
 //          and the buttons that fit the stage: pay (asking for an M-Pesa phone number
 //          when the site uses M-Pesa, with a waiting screen while the payment is
-//          confirmed), download the receipt once paid, confirm that the car was received,
-//          cancel, or (after the return) rate the rental. The renter's money is held
+//          confirmed), download the receipt once paid, message the owner, confirm that
+//          the car was received, report a problem while the rental is under way or after
+//          it, cancel, or (after the return) rate the rental. The renter's money is held
 //          until they confirm.
 
 import Link from 'next/link';
@@ -30,6 +31,13 @@ import type { SearchParams } from '@/lib/format';
 import type { BookingPageData } from '@/lib/payments';
 import { requireUser } from '@/lib/session';
 import type { PendingReview } from '@/lib/trust';
+
+// A dispute can be opened while a rental is under way and for a while after it (the API
+// checks the exact window).
+const DISPUTE_STATUSES = ['handed_over', 'in_progress', 'completed'];
+
+// The bookings where the renter and the owner can write to each other.
+const CHAT_STATUSES = ['confirmed', 'handed_over', 'in_progress', 'completed'];
 
 export default async function BookingPage({
   params,
@@ -65,6 +73,8 @@ export default async function BookingPage({
   const status = BOOKING_STATUS[booking.status];
   const total = booking.subtotalMinor + booking.depositMinor;
   const waitingForProvider = booking.status === 'pending_payment' && attempt?.status === 'pending';
+  const canReport = DISPUTE_STATUSES.includes(booking.status);
+  const canMessage = CHAT_STATUSES.includes(booking.status);
   const canReview =
     isRenter &&
     booking.status === 'completed' &&
@@ -222,6 +232,22 @@ export default async function BookingPage({
               <a href={`/bookings/${booking.id}/receipt`} className="btn btn-ghost">
                 Download receipt (PDF)
               </a>
+            </p>
+          ) : null}
+
+          {canMessage ? (
+            <p>
+              <Link href={`/bookings/${booking.id}/messages`} className="btn btn-ghost">
+                Message the owner
+              </Link>
+            </p>
+          ) : null}
+
+          {canReport ? (
+            <p>
+              <Link href={`/disputes/new?booking=${encodeURIComponent(booking.id)}`} className="btn btn-ghost">
+                Report a problem
+              </Link>
             </p>
           ) : null}
 
