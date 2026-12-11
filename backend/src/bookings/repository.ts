@@ -1,9 +1,10 @@
 // Project: Via Nostra
 // File: backend/src/bookings/repository.ts
 // Purpose: All database work for bookings: creating a booking without double-booking
-//          a car, listing, and every step of its life (pay, hand over, confirm
-//          receipt, return, cancel). Each step that moves money also writes to the
-//          ledger in the same database transaction, so the two never disagree.
+//          a car or booking over dates the owner blocked, listing, and every step of its
+//          life (pay, hand over, confirm receipt, return, cancel). Each step that moves
+//          money also writes to the ledger in the same database transaction, so the two
+//          never disagree.
 
 import type pg from 'pg';
 import { pool } from '../db.js';
@@ -175,15 +176,22 @@ export async function listBookings(filters: {
   return { items: items.rows, total: total.rows[0]?.count ?? 0 };
 }
 
+// The dates a car cannot be booked: other people's bookings and the owner's own blocks.
 export async function listBlockedRanges(
   carId: string,
 ): Promise<Array<{ startDate: string; endDate: string }>> {
   const result = await pool.query<{ startDate: string; endDate: string }>(
-    `SELECT to_char(b.start_date, 'YYYY-MM-DD') AS "startDate",
-            to_char(b.end_date, 'YYYY-MM-DD') AS "endDate"
-     FROM bookings b
-     WHERE b.car_id = $1 AND b.end_date >= current_date AND ${BLOCKING_SQL}
-     ORDER BY b.start_date`,
+    `SELECT "startDate", "endDate" FROM (
+       SELECT to_char(b.start_date, 'YYYY-MM-DD') AS "startDate",
+              to_char(b.end_date, 'YYYY-MM-DD') AS "endDate", b.start_date AS sort_date
+       FROM bookings b
+       WHERE b.car_id = $1 AND b.end_date >= current_date AND ${BLOCKING_SQL}
+       UNION ALL
+       SELECT to_char(k.start_date, 'YYYY-MM-DD'), to_char(k.end_date, 'YYYY-MM-DD'), k.start_date
+       FROM car_blocks k
+       WHERE k.car_id = $1 AND k.end_date >= current_date
+     ) ranges
+     ORDER BY sort_date`,
     [carId],
   );
   return result.rows;
@@ -231,7 +239,8 @@ async function tryCreate(
   },
   days: number,
 ): Promise<CreateOutcome> {
-  // Lock the car's row so two people cannot book the same dates at the same moment.
+  // Lock the car's row so two people cannot book the same dates at the same moment (and
+  // an owner cannot block dates while someone is booking them).
   const carResult = await client.query<{
     ownerId: string;
     hubId: string;
@@ -291,6 +300,17 @@ async function tryCreate(
     [input.carId, input.startDate, input.endDate],
   );
   if ((clash.rowCount ?? 0) > 0) {
+    return { ok: false, reason: 'dates_taken' };
+  }
+
+  // Dates the owner blocked for themselves.
+  const blocked = await client.query(
+    `SELECT 1 FROM car_blocks k
+     WHERE k.car_id = $1 AND k.start_date < $3::date AND $2::date < k.end_date
+     LIMIT 1`,
+    [input.carId, input.startDate, input.endDate],
+  );
+  if ((blocked.rowCount ?? 0) > 0) {
     return { ok: false, reason: 'dates_taken' };
   }
 

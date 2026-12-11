@@ -1,9 +1,10 @@
 // Project: Via Nostra
 // File: backend/src/cars/search.ts
 // Purpose: The public search of live cars, including search by pick-up and return
-//          dates: only cars that are free on those dates and that allow that many days
-//          are returned, each with the price for the whole period. Only cars from
-//          verified owners that passed the hub inspection appear.
+//          dates: only cars that are free on those dates (no clashing booking and no
+//          dates blocked by the owner) and that allow that many days are returned, each
+//          with the price for the whole period. Only cars from verified owners that
+//          passed the hub inspection appear.
 
 import { daysBetween } from '../bookings/rules.js';
 import { pool } from '../db.js';
@@ -113,8 +114,9 @@ export async function searchCars(
     conditions.push(`c.seats >= $${params.length}`);
   }
 
-  // Dates: the car must allow that many days and have no overlapping booking. A booking
-  // blocks the car once it is paid, or while its payment window is still open.
+  // Dates: the car must allow that many days, have no overlapping booking, and no dates
+  // the owner blocked. A booking blocks the car once it is paid, or while its payment
+  // window is still open.
   let days: number | null = null;
   if (filters.startDate && filters.endDate) {
     days = daysBetween(filters.startDate, filters.endDate);
@@ -129,6 +131,11 @@ export async function searchCars(
         AND b.start_date < $${end}::date AND $${start}::date < b.end_date
         AND (b.status IN ('confirmed', 'handed_over', 'in_progress')
              OR (b.status = 'pending_payment' AND b.expires_at > now()))
+    )`);
+    conditions.push(`NOT EXISTS (
+      SELECT 1 FROM car_blocks k
+      WHERE k.car_id = c.id
+        AND k.start_date < $${end}::date AND $${start}::date < k.end_date
     )`);
   }
 

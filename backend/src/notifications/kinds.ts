@@ -21,6 +21,13 @@ export const EMAIL_KINDS: readonly EmailKindSpec[] = [
     defaultOn: true,
   },
   {
+    kind: 'message',
+    label: 'Messages',
+    description: 'A new message from the renter or the owner of a booking.',
+    locked: false,
+    defaultOn: false,
+  },
+  {
     kind: 'verification',
     label: 'Identity verification',
     description: 'When your documents are approved or need changes.',

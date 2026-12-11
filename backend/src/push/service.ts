@@ -9,6 +9,7 @@ import { deletePushTokens, listPushTokens } from './repository.js';
 
 const PUSH_KINDS = new Set([
   'booking',
+  'message',
   'verification',
   'car',
   'payout',
