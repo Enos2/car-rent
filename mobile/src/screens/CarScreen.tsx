@@ -1,8 +1,9 @@
 // Project: Via Nostra
 // File: mobile/src/screens/CarScreen.tsx
-// Purpose: One car: its photos, facts and description, the dates when it is already
-//          booked, and a booking box with the price. Booking starts a held reservation
-//          and opens the booking screen, where the person pays.
+// Purpose: One car: its photos, facts, average rating and description, a Save button, the
+//          dates when it is already booked, the latest reviews, and a booking box with
+//          the price. Booking starts a held reservation and opens the booking screen,
+//          where the person pays.
 
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -10,16 +11,21 @@ import { describeError, request } from '../api';
 import { API_URL } from '../config';
 import { DATE_PATTERN, daysBetween, formatDate, formatMoney } from '../format';
 import { useNav } from '../nav';
+import { Stars } from '../stars';
 import { colors } from '../theme';
 import type { CarDetail } from '../types';
 import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '../ui';
 
 type Blocked = { startDate: string; endDate: string };
+type ReviewItem = { id: string; rating: number; comment: string | null; authorFirstName: string; createdAt: string };
+type ReviewData = { summary: { average: number | null; count: number }; items: ReviewItem[] };
 
 export default function CarScreen({ id, start: initialStart, end: initialEnd }: { id: string; start?: string; end?: string }) {
   const nav = useNav();
   const [detail, setDetail] = useState<CarDetail | null>(null);
   const [blocked, setBlocked] = useState<Blocked[]>([]);
+  const [reviews, setReviews] = useState<ReviewData | null>(null);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [start, setStart] = useState(initialStart ?? '');
   const [end, setEnd] = useState(initialEnd ?? '');
@@ -29,9 +35,11 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [car, availability] = await Promise.all([
+      const [car, availability, reviewList, favourite] = await Promise.all([
         request<CarDetail>(`/cars/${encodeURIComponent(id)}`, { auth: false }),
         request<{ blocked: Blocked[] }>(`/cars/${encodeURIComponent(id)}/availability`, { auth: false }),
+        request<ReviewData>(`/cars/${encodeURIComponent(id)}/reviews?limit=10`, { auth: false }),
+        request<{ favourited: boolean }>(`/cars/${encodeURIComponent(id)}/favourite`),
       ]);
       if (!alive) {
         return;
@@ -43,6 +51,12 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
       setDetail(car.data);
       if (availability.ok) {
         setBlocked(availability.data.blocked);
+      }
+      if (reviewList.ok) {
+        setReviews(reviewList.data);
+      }
+      if (favourite.ok) {
+        setSaved(favourite.data.favourited);
       }
     })();
     return () => {
@@ -63,6 +77,19 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   const lengthOk = days >= car.minRentalDays && days <= car.maxRentalDays;
   const clash = validDates && blocked.some((range) => range.startDate < end && start < range.endDate);
   const subtotal = car.dailyPriceMinor * days;
+  const summary = reviews?.summary;
+
+  async function toggleSaved() {
+    const next = !saved;
+    setSaved(next);
+    const result = await request<unknown>(`/cars/${encodeURIComponent(id)}/favourite`, {
+      method: next ? 'PUT' : 'DELETE',
+    });
+    if (!result.ok) {
+      setSaved(!next);
+      setMessage(describeError(result.error));
+    }
+  }
 
   async function book() {
     setBusy(true);
@@ -97,6 +124,15 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
       <Heading>
         {car.year} {car.make} {car.model}
       </Heading>
+      <Button title={saved ? '♥ Saved' : '♡ Save this car'} kind="ghost" onPress={() => void toggleSaved()} />
+      {summary && summary.average !== null ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+          <Stars value={summary.average} />
+          <Text style={{ color: colors.muted, marginLeft: 8 }}>
+            {summary.average} ({summary.count} {summary.count === 1 ? 'review' : 'reviews'})
+          </Text>
+        </View>
+      ) : null}
       <Muted>
         Pick up and return at {car.hub.name}, {car.hub.city}
       </Muted>
@@ -131,7 +167,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
         ) : null}
         <Message text={message} tone="error" />
         <Button title="Book this car" loading={busy} disabled={!validDates || !lengthOk || clash} onPress={() => void book()} />
-        <Muted>You pay on the next screen. The car is held for you while you pay. You must be verified on the website to book.</Muted>
+        <Muted>You pay on the next screen. The car is held for you while you pay. You must be verified to book (Account, then Verify your identity).</Muted>
       </Card>
 
       {blocked.length > 0 ? (
@@ -144,6 +180,22 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
           ))}
         </Card>
       ) : null}
+
+      <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginVertical: 8 }}>Reviews</Text>
+      {!reviews || reviews.items.length === 0 ? (
+        <Muted>No reviews yet. Renters can review a car after returning it.</Muted>
+      ) : (
+        reviews.items.map((review) => (
+          <Card key={review.id}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ fontWeight: '700', color: colors.text }}>{review.authorFirstName}</Text>
+              <Stars value={review.rating} />
+            </View>
+            {review.comment ? <Text style={{ color: colors.text, marginTop: 4 }}>{review.comment}</Text> : null}
+            <Muted>{formatDate(review.createdAt)}</Muted>
+          </Card>
+        ))
+      )}
     </ScrollView>
   );
 }

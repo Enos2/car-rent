@@ -3,8 +3,8 @@
 // Purpose: A small navigator: it keeps a stack of screens, lets a screen open another
 //          one or go back, switches between the tabs (Cars, Bookings, Owner for owners,
 //          and Account), opens the notification inbox, identity verification, the
-//          ratings, the disputes, the receipts and the conversation on a booking, and
-//          makes the Android back button go back one screen.
+//          ratings, the disputes, the receipts, the conversation on a booking and the
+//          saved cars, and makes the Android back button go back one screen.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BackHandler } from 'react-native';
@@ -14,6 +14,7 @@ export type Tab = 'cars' | 'bookings' | 'owner' | 'account';
 export type Route =
   | { name: 'cars' }
   | { name: 'car'; id: string; start?: string; end?: string }
+  | { name: 'favourites' }
   | { name: 'bookings' }
   | { name: 'booking'; id: string }
   | { name: 'chat'; bookingId: string }

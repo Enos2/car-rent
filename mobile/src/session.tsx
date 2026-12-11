@@ -2,8 +2,9 @@
 // File: mobile/src/session.tsx
 // Purpose: Knows who is logged in. It loads the saved login when the app opens, signs
 //          people up and in (with the two-factor code step), tells the API which device
-//          this is so the login can be listed and ended, and logs out (which also turns
-//          off push notifications for this phone).
+//          this is so the login can be listed and ended, can fetch the person's latest
+//          details (for example after their verification was approved), and logs out
+//          (which also turns off push notifications for this phone).
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
@@ -32,6 +33,7 @@ type Session = {
   login: (email: string, password: string) => Promise<LoginResult>;
   verifyMfa: (mfaToken: string, code: string) => Promise<LoginResult>;
   register: (input: { fullName: string; email: string; password: string }) => Promise<LoginResult>;
+  refresh: () => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -131,6 +133,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [finish],
   );
 
+  // Fetches the person's latest details. A failure keeps what is already shown.
+  const refresh = useCallback(async () => {
+    const me = await request<{ user: User }>('/auth/me');
+    if (me.ok) {
+      setUser(me.data.user);
+    }
+  }, []);
+
   const logout = useCallback(async () => {
     await disablePush().catch(() => undefined);
     await request('/auth/logout', { method: 'POST' });
@@ -139,8 +149,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, ready, login, verifyMfa, register, logout }),
-    [user, ready, login, verifyMfa, register, logout],
+    () => ({ user, ready, login, verifyMfa, register, refresh, logout }),
+    [user, ready, login, verifyMfa, register, refresh, logout],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

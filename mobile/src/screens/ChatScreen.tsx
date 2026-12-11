@@ -2,11 +2,11 @@
 // File: mobile/src/screens/ChatScreen.tsx
 // Purpose: The conversation on a booking, for the renter and the owner: every message
 //          with who wrote it, a box to write a new one while the conversation is open,
-//          and a reminder to keep payments on Via Nostra. It checks for new messages
-//          every 8 seconds while it is open.
+//          and a reminder to keep payments on Via Nostra. The newest message is always
+//          at the bottom. It checks for new messages every 8 seconds while it is open.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { FlatList, Text, View } from 'react-native';
 import { describeError, request } from '../api';
 import { formatDateTime } from '../format';
 import { colors } from '../theme';
@@ -23,13 +23,15 @@ type Item = {
 
 type ChatData = { messages: Item[]; canSend: boolean; reason: string | null };
 
+const NOTICE =
+  'Keep everything on Via Nostra: payments, changes of plan and agreements. Never pay outside the app. Staff can read this conversation if there is a dispute.';
+
 export default function ChatScreen({ bookingId }: { bookingId: string }) {
   const [data, setData] = useState<ChatData | null>(null);
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const scroller = useRef<ScrollView>(null);
 
   const load = useCallback(async () => {
     const result = await request<ChatData>(`/bookings/${encodeURIComponent(bookingId)}/messages`);
@@ -72,22 +74,21 @@ export default function ChatScreen({ bookingId }: { bookingId: string }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView
-        ref={scroller}
-        contentContainerStyle={{ padding: 16 }}
-        onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: false })}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Message
-          text="Keep everything on Via Nostra: payments, changes of plan and agreements. Never pay outside the app. Staff can read this conversation if there is a dispute."
-          tone="info"
-        />
-        {data.messages.length === 0 ? (
+      {data.messages.length === 0 ? (
+        <View style={{ flex: 1, padding: 16 }}>
+          <Message text={NOTICE} tone="info" />
           <Muted>No messages yet. Say hello and agree on the pick-up time.</Muted>
-        ) : (
-          data.messages.map((item) => (
+        </View>
+      ) : (
+        <FlatList
+          // An upside-down list keeps the newest message at the bottom, with no scrolling code.
+          inverted
+          data={[...data.messages].reverse()}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={{ padding: 16 }}
+          ListFooterComponent={<Message text={NOTICE} tone="info" />}
+          renderItem={({ item }) => (
             <View
-              key={item.id}
               style={{
                 alignSelf: item.mine ? 'flex-end' : 'flex-start',
                 maxWidth: '85%',
@@ -105,9 +106,9 @@ export default function ChatScreen({ bookingId }: { bookingId: string }) {
               <Text style={{ color: colors.text }}>{item.body}</Text>
               <Muted>{formatDateTime(item.createdAt)}</Muted>
             </View>
-          ))
-        )}
-      </ScrollView>
+          )}
+        />
+      )}
 
       <Card style={{ margin: 12, marginTop: 0 }}>
         {data.canSend ? (

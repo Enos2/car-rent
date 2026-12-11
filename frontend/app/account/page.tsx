@@ -1,8 +1,9 @@
 // Project: Via Nostra
 // File: frontend/app/account/page.tsx
 // Purpose: The logged-in person's account page: their details, roles and verification
-//          status, a reminder to confirm their email, and links to verify, to the
-//          owner dashboard, to the staff console and to the settings.
+//          status, a reminder to confirm their email, a reminder for staff to turn on
+//          two-factor login, and links to verify, to the owner dashboard, to the staff
+//          console, to their saved cars, to the settings and to the security page.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -35,6 +36,13 @@ export default async function AccountPage({
       <h1>Hello, {user.fullName}</h1>
       <p className="section-intro">This is your Via Nostra account.</p>
       <Flash notice={firstParam(query.notice)} error={firstParam(query.error)} />
+
+      {user.mfaSetupRequired ? (
+        <div className="callout">
+          <strong>Turn on two-factor login.</strong> Staff accounts must use it before they can open the
+          staff tools. <Link href="/account/security">Set it up</Link>
+        </div>
+      ) : null}
 
       {!emailConfirmed ? (
         <div className="callout">
@@ -80,14 +88,22 @@ export default async function AccountPage({
               ))}
             </span>
           </dd>
+          <dt>Two-factor login</dt>
+          <dd>{user.mfaEnabled ? 'On' : 'Off'}</dd>
           <dt>Member since</dt>
           <dd>{new Date(user.createdAt).toLocaleDateString('en-GB')}</dd>
         </dl>
       </div>
 
       <div className="actions">
+        <Link href="/favourites" className="btn btn-ghost">
+          Saved cars
+        </Link>
         <Link href="/account/settings" className="btn btn-ghost">
           Settings
+        </Link>
+        <Link href="/account/security" className="btn btn-ghost">
+          Security
         </Link>
         <Link href="/verify" className="btn btn-ghost">
           Verification

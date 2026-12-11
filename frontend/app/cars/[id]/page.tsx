@@ -1,13 +1,14 @@
 // Project: Via Nostra
 // File: frontend/app/cars/[id]/page.tsx
 // Purpose: One car's page: photos, facts, description, the dates it is already
-//          booked, the reviews and rating, a report link, and the booking box. When
-//          the visitor came from a search by dates, it says whether the car is free on
-//          those dates and fills them in. Visitors who are not logged in are asked to
-//          log in or sign up to book.
+//          booked, the reviews and rating, a Save button for logged-in people, a report
+//          link, and the booking box. When the visitor came from a search by dates, it
+//          says whether the car is free on those dates and fills them in. Visitors who
+//          are not logged in are asked to log in or sign up to book.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { toggleFavouriteAction } from '@/app/favourite-actions';
 import BookingForm from '@/components/BookingForm';
 import Flash from '@/components/Flash';
 import ReportForm from '@/components/ReportForm';
@@ -30,11 +31,12 @@ export default async function CarPage({
   const { id } = await params;
   const query = await searchParams;
   const encoded = encodeURIComponent(id);
-  const [carResult, availability, reviews, token] = await Promise.all([
+  const token = await getToken();
+  const [carResult, availability, reviews, saved] = await Promise.all([
     apiRequest<CarDetailResponse>(`/cars/${encoded}`),
     apiRequest<AvailabilityResponse>(`/cars/${encoded}/availability`),
     apiRequest<CarReviewsResponse>(`/cars/${encoded}/reviews?limit=10`),
-    getToken(),
+    token ? apiRequest<{ favourited: boolean }>(`/cars/${encoded}/favourite`, { token }) : Promise.resolve(null),
   ]);
 
   if (!carResult.ok) {
@@ -54,6 +56,7 @@ export default async function CarPage({
   const [mainPhoto, ...otherPhotos] = photos;
   const summary = reviews.ok ? reviews.data.summary : { average: null, count: 0 };
   const reviewItems = reviews.ok ? reviews.data.items : [];
+  const isSaved = saved !== null && saved.ok ? saved.data.favourited : false;
 
   // The dates the visitor searched for, if they came from a search by dates.
   const startParam = firstParam(query.start);
@@ -90,7 +93,18 @@ export default async function CarPage({
             </div>
           ) : null}
 
-          <h1 style={{ marginBottom: 4 }}>{title}</h1>
+          <div className="section-head">
+            <h1 style={{ marginBottom: 4 }}>{title}</h1>
+            {token ? (
+              <form action={toggleFavouriteAction}>
+                <input type="hidden" name="carId" value={car.id} />
+                <input type="hidden" name="save" value={isSaved ? 'no' : 'yes'} />
+                <button type="submit" className="btn btn-ghost btn-small">
+                  {isSaved ? '♥ Saved' : '♡ Save this car'}
+                </button>
+              </form>
+            ) : null}
+          </div>
           <p className="hint">
             Pick up and return at {car.hub.name}, {car.hub.city}
             {summary.average !== null ? (

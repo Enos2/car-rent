@@ -26,6 +26,7 @@ import { ownerCarRoutes } from './cars/owner.routes.js';
 import { publicCarRoutes } from './cars/public.routes.js';
 import { config } from './config.js';
 import { disputeRoutes } from './disputes/routes.js';
+import { favouriteRoutes } from './favourites/routes.js';
 import { healthRoutes } from './health/routes.js';
 import { hubRoutes } from './hubs/routes.js';
 import { mfaRoutes } from './mfa/routes.js';
@@ -119,6 +120,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(ownerCarRoutes, { prefix: '/api/v1' });
   await app.register(carBlockRoutes, { prefix: '/api/v1' });
   await app.register(publicCarRoutes, { prefix: '/api/v1' });
+  await app.register(favouriteRoutes, { prefix: '/api/v1' });
   await app.register(adminCarRoutes, { prefix: '/api/v1' });
   await app.register(bookingRoutes, { prefix: '/api/v1' });
   await app.register(bookingMessageRoutes, { prefix: '/api/v1' });

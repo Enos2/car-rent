@@ -1,10 +1,10 @@
 // Project: Via Nostra
 // File: mobile/src/screens/AccountScreen.tsx
 // Purpose: The person's account: their name, email and verification status (refreshed
-//          each time the screen opens), a button to verify their identity, a way into
-//          their disputes, a button to turn push notifications on for this phone, what
-//          to do on the website (owner tools and security settings), and the button to
-//          log out of this device.
+//          each time the screen opens), a button to verify their identity, ways into
+//          their saved cars and their disputes, a button to turn push notifications on
+//          for this phone, what to do on the website (owner tools and security
+//          settings), and the button to log out of this device.
 
 import { useEffect, useState } from 'react';
 import { Linking, ScrollView, Text } from 'react-native';
@@ -78,6 +78,7 @@ export default function AccountScreen() {
         ) : null}
       </Card>
 
+      <Button title="Saved cars" kind="ghost" onPress={() => nav.push({ name: 'favourites' })} />
       <Button title="My disputes" kind="ghost" onPress={() => nav.push({ name: 'disputes' })} />
 
       <Card>
