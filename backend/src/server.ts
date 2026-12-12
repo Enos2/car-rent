@@ -3,8 +3,10 @@
 // Purpose: Starts the Via Nostra API: applies database migrations, then listens for
 //          requests. Every 30 seconds it asks the payment provider about payments whose
 //          confirmation never arrived, every minute it cancels unpaid bookings whose
-//          payment window has passed, every hour it sends the booking reminders, and
-//          every day it removes old app sessions. Shuts down cleanly when stopped.
+//          payment window has passed, every hour it sends the booking reminders and
+//          watches the cars' insurance (warning owners and pausing cars whose insurance
+//          ended), and every day it removes old app sessions. Shuts down cleanly when
+//          stopped.
 
 import { buildApp } from './app.js';
 import { purgeOldSessions } from './auth/device-sessions.js';
@@ -12,6 +14,7 @@ import { expireStaleBookings } from './bookings/repository.js';
 import { runBookingReminders } from './bookings/reminders.js';
 import { config } from './config.js';
 import { pool, runMigrations } from './db.js';
+import { runInsuranceWatch } from './insurance/watch.js';
 import { reconcilePendingPayments } from './payments/reconcile.js';
 
 const app = await buildApp();
@@ -35,6 +38,16 @@ function sendReminders(): void {
     .then((counts) => {
       if (counts.pickup + counts.returns + counts.overdue > 0) {
         app.log.info(counts, 'Booking reminders sent');
+      }
+    })
+    .catch((error: unknown) => app.log.error(error));
+}
+
+function watchInsurance(): void {
+  runInsuranceWatch()
+    .then((counts) => {
+      if (counts.warned + counts.paused > 0) {
+        app.log.info(counts, 'Insurance watch');
       }
     })
     .catch((error: unknown) => app.log.error(error));
@@ -76,6 +89,8 @@ try {
   every(30_000, checkPendingPayments);
   sendReminders();
   every(3_600_000, sendReminders);
+  watchInsurance();
+  every(3_600_000, watchInsurance);
   cleanUpSessions();
   every(86_400_000, cleanUpSessions);
 

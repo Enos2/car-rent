@@ -2,7 +2,8 @@
 // File: backend/src/app.ts
 // Purpose: Builds the API: security headers, CORS, request-rate limits, file
 //          uploads, login tokens, error handling, the rule that identity documents
-//          need a confirmed email, and all routes under /api/v1.
+//          need a confirmed email, the rule that a car whose insurance ended cannot be
+//          resumed, and all routes under /api/v1.
 
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -29,6 +30,8 @@ import { disputeRoutes } from './disputes/routes.js';
 import { favouriteRoutes } from './favourites/routes.js';
 import { healthRoutes } from './health/routes.js';
 import { hubRoutes } from './hubs/routes.js';
+import { insuranceRoutes } from './insurance/routes.js';
+import { resumeBlockedReason } from './insurance/watch.js';
 import { mfaRoutes } from './mfa/routes.js';
 import { mfaResetRoutes } from './mfa/reset-routes.js';
 import { notificationRoutes } from './notifications/routes.js';
@@ -97,6 +100,27 @@ export async function buildApp(): Promise<FastifyInstance> {
     return undefined;
   });
 
+  // A car whose insurance ended (or is missing) cannot be put back live by its owner.
+  // It goes live again by itself when a renewal is approved.
+  app.addHook('preHandler', async (request, reply) => {
+    if (`${request.method} ${request.routeOptions.url ?? ''}` !== 'POST /api/v1/cars/:id/resume') {
+      return undefined;
+    }
+    const denied = await requireUser(request, reply);
+    if (denied) {
+      return denied;
+    }
+    const { id } = request.params as { id?: string };
+    if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
+      return undefined;
+    }
+    const reason = await resumeBlockedReason(id, currentAccount(request).id);
+    if (reason) {
+      return reply.code(409).send({ error: 'Conflict', message: reason });
+    }
+    return undefined;
+  });
+
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const statusCode = error.statusCode ?? 500;
     if (statusCode >= 500) {
@@ -120,6 +144,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(adminUserRoutes, { prefix: '/api/v1' });
   await app.register(ownerCarRoutes, { prefix: '/api/v1' });
   await app.register(carBlockRoutes, { prefix: '/api/v1' });
+  await app.register(insuranceRoutes, { prefix: '/api/v1' });
   await app.register(publicCarRoutes, { prefix: '/api/v1' });
   await app.register(favouriteRoutes, { prefix: '/api/v1' });
   await app.register(adminCarRoutes, { prefix: '/api/v1' });
