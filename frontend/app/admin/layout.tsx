@@ -18,6 +18,7 @@ const LINKS = [
   { href: '/admin/disputes', label: 'Disputes', permission: 'support.handle' },
   { href: '/admin/payouts', label: 'Payouts', permission: 'finance.read' },
   { href: '/admin/refunds', label: 'Refunds to send', permission: 'finance.read' },
+  { href: '/admin/promo-codes', label: 'Discount codes', permission: 'finance.read' },
   { href: '/admin/finance', label: 'Finance', permission: 'finance.read' },
   { href: '/admin/analytics', label: 'Analytics', permission: 'bookings.read' },
   { href: '/admin/reports', label: 'Reports', permission: 'reports.review' },

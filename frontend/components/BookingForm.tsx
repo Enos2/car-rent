@@ -1,8 +1,10 @@
 // Project: Via Nostra
 // File: frontend/components/BookingForm.tsx
 // Purpose: The booking box on a car's page: the renter picks the start and end
-//          dates (already filled in when they came from a search by dates), sees the
-//          price (rental plus refundable deposit) and creates the booking.
+//          dates (already filled in when they came from a search by dates), can enter a
+//          discount code, sees the price (rental plus refundable deposit) and creates the
+//          booking. The discount is worked out when the booking is created and shown on
+//          the booking and its receipt.
 
 'use client';
 
@@ -26,6 +28,7 @@ export default function BookingForm(props: Props) {
   const [state, formAction, pending] = useActionState(createBookingAction, undefined);
   const [start, setStart] = useState(state?.values?.startDate ?? props.initialStart ?? '');
   const [end, setEnd] = useState(state?.values?.endDate ?? props.initialEnd ?? '');
+  const [promo, setPromo] = useState(state?.values?.promoCode ?? '');
 
   const days = start && end ? daysBetween(start, end) : 0;
   const validDays = days >= props.minDays && days <= props.maxDays;
@@ -66,6 +69,21 @@ export default function BookingForm(props: Props) {
         </p>
       </div>
 
+      <div className="field">
+        <label htmlFor="promoCode">Discount code (optional)</label>
+        <input
+          id="promoCode"
+          name="promoCode"
+          type="text"
+          value={promo}
+          onChange={(event) => setPromo(event.target.value.toUpperCase())}
+          maxLength={30}
+          autoComplete="off"
+          autoCapitalize="characters"
+        />
+        <p className="hint">The discount is worked out when you book, and shown on your booking and receipt.</p>
+      </div>
+
       {days >= 1 ? (
         <div className="estimate">
           <div>
@@ -80,7 +98,7 @@ export default function BookingForm(props: Props) {
             <span>{formatMoney(props.depositMinor, props.currency)}</span>
           </div>
           <div>
-            <strong>Total to pay</strong>
+            <strong>Total to pay{promo ? ' (before your discount)' : ''}</strong>
             <strong>{formatMoney(subtotal + props.depositMinor, props.currency)}</strong>
           </div>
           {!validDays ? (

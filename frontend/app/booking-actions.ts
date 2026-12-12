@@ -1,20 +1,22 @@
 // Project: Via Nostra
 // File: frontend/app/booking-actions.ts
-// Purpose: The server-side logic behind the booking buttons: create a booking, pay (with
-//          the M-Pesa phone number when the site uses M-Pesa, and telling whether the
-//          payment is confirmed at once or is waiting for the payment provider), confirm
-//          that the car was received, and cancel. Each talks to the backend and then
-//          sends the person back to their booking page with a message.
+// Purpose: The server-side logic behind the booking buttons: create a booking (with an
+//          optional discount code, saying how much it saved), pay (with the M-Pesa phone
+//          number when the site uses M-Pesa, and telling whether the payment is
+//          confirmed at once or is waiting for the payment provider), confirm that the car
+//          was received, and cancel. Each talks to the backend and then sends the person
+//          back to their booking page with a message.
 
 'use server';
 
 import { redirect } from 'next/navigation';
 import { apiRequest } from '@/lib/api';
 import type { ApiError } from '@/lib/api';
+import { formatMoney } from '@/lib/format';
 import { getToken } from '@/lib/session';
 
 export type BookingFormState =
-  | { message?: string; values?: { startDate: string; endDate: string } }
+  | { message?: string; values?: { startDate: string; endDate: string; promoCode: string } }
   | undefined;
 
 function field(formData: FormData, name: string): string {
@@ -38,15 +40,16 @@ export async function createBookingAction(
   const carId = field(formData, 'carId');
   const startDate = field(formData, 'startDate');
   const endDate = field(formData, 'endDate');
-  const values = { startDate, endDate };
+  const promoCode = field(formData, 'promoCode').toUpperCase();
+  const values = { startDate, endDate, promoCode };
   if (!startDate || !endDate) {
     return { message: 'Please choose both dates.', values };
   }
 
-  const result = await apiRequest<{ booking: { id: string } }>('/bookings', {
+  const result = await apiRequest<{ booking: { id: string; currency: string; discountMinor?: number } }>('/bookings', {
     method: 'POST',
     token,
-    body: { carId, startDate, endDate },
+    body: { carId, startDate, endDate, ...(promoCode ? { promoCode } : {}) },
   });
   if (!result.ok) {
     if (result.status === 401) {
@@ -54,7 +57,16 @@ export async function createBookingAction(
     }
     return { message: describe(result.error), values };
   }
-  redirect(`/bookings/${result.data.booking.id}`);
+
+  const { id, currency, discountMinor } = result.data.booking;
+  if (discountMinor && discountMinor > 0) {
+    redirect(
+      `/bookings/${id}?notice=${encodeURIComponent(
+        `Discount code applied: you save ${formatMoney(discountMinor, currency)}.`,
+      )}`,
+    );
+  }
+  redirect(`/bookings/${id}`);
 }
 
 export async function payBookingAction(formData: FormData): Promise<void> {

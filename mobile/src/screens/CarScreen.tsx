@@ -2,8 +2,9 @@
 // File: mobile/src/screens/CarScreen.tsx
 // Purpose: One car: its photos, facts, average rating and description, a Save button, the
 //          dates when it is already booked, the latest reviews, and a booking box with
-//          the price. Booking starts a held reservation and opens the booking screen,
-//          where the person pays.
+//          the price and a discount code that can be checked before booking (it shows
+//          what it saves). Booking starts a held reservation and opens the booking
+//          screen, where the person pays.
 
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -19,6 +20,9 @@ import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '..
 type Blocked = { startDate: string; endDate: string };
 type ReviewItem = { id: string; rating: number; comment: string | null; authorFirstName: string; createdAt: string };
 type ReviewData = { summary: { average: number | null; count: number }; items: ReviewItem[] };
+type CodeCheck =
+  | { valid: true; discountMinor: number; totalMinor: number }
+  | { valid: false; message: string };
 
 export default function CarScreen({ id, start: initialStart, end: initialEnd }: { id: string; start?: string; end?: string }) {
   const nav = useNav();
@@ -29,6 +33,9 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   const [error, setError] = useState('');
   const [start, setStart] = useState(initialStart ?? '');
   const [end, setEnd] = useState(initialEnd ?? '');
+  const [code, setCode] = useState('');
+  const [codeCheck, setCodeCheck] = useState<CodeCheck | null>(null);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -78,6 +85,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   const clash = validDates && blocked.some((range) => range.startDate < end && start < range.endDate);
   const subtotal = car.dailyPriceMinor * days;
   const summary = reviews?.summary;
+  const typedCode = code.trim().toUpperCase();
 
   async function toggleSaved() {
     const next = !saved;
@@ -91,12 +99,23 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
     }
   }
 
+  async function checkCode() {
+    setChecking(true);
+    setCodeCheck(null);
+    const result = await request<CodeCheck>('/promo-codes/check', {
+      method: 'POST',
+      body: { carId: car.id, startDate: start, endDate: end, code: typedCode },
+    });
+    setChecking(false);
+    setCodeCheck(result.ok ? result.data : { valid: false, message: describeError(result.error) });
+  }
+
   async function book() {
     setBusy(true);
     setMessage('');
     const result = await request<{ booking: { id: string } }>('/bookings', {
       method: 'POST',
-      body: { carId: car.id, startDate: start, endDate: end },
+      body: { carId: car.id, startDate: start, endDate: end, ...(typedCode ? { promoCode: typedCode } : {}) },
     });
     setBusy(false);
     if (!result.ok) {
@@ -150,16 +169,56 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
         </Text>
         <Muted>Refundable deposit {formatMoney(car.depositMinor, car.currency)}</Muted>
         <View style={{ height: 12 }} />
-        <Input label="Pick-up date" value={start} onChangeText={setStart} placeholder="2026-12-24" autoCorrect={false} />
-        <Input label="Return date" value={end} onChangeText={setEnd} placeholder="2026-12-27" autoCorrect={false} />
+        <Input
+          label="Pick-up date"
+          value={start}
+          onChangeText={(text) => {
+            setStart(text);
+            setCodeCheck(null);
+          }}
+          placeholder="2026-12-24"
+          autoCorrect={false}
+        />
+        <Input
+          label="Return date"
+          value={end}
+          onChangeText={(text) => {
+            setEnd(text);
+            setCodeCheck(null);
+          }}
+          placeholder="2026-12-27"
+          autoCorrect={false}
+        />
         <Muted>Rent for {car.minRentalDays} to {car.maxRentalDays} days.</Muted>
+        <View style={{ height: 10 }} />
+        <Input
+          label="Discount code (optional)"
+          value={code}
+          onChangeText={(text) => {
+            setCode(text);
+            setCodeCheck(null);
+          }}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          maxLength={30}
+        />
+        {typedCode && validDates && lengthOk && !clash ? (
+          <Button title="Check the code" kind="ghost" loading={checking} onPress={() => void checkCode()} />
+        ) : null}
+        {codeCheck?.valid === false ? <Message text={codeCheck.message} tone="error" /> : null}
+        {codeCheck?.valid === true ? (
+          <Message
+            text={`Code applied: you save ${formatMoney(codeCheck.discountMinor, car.currency)}. Total to pay ${formatMoney(codeCheck.totalMinor, car.currency)}.`}
+            tone="ok"
+          />
+        ) : null}
         <View style={{ height: 10 }} />
 
         {validDates && clash ? <Message text="This car is not free on those dates." tone="error" /> : null}
         {validDates && !lengthOk ? (
           <Message text={`This car can be rented for ${car.minRentalDays} to ${car.maxRentalDays} days.`} tone="info" />
         ) : null}
-        {validDates && lengthOk && !clash ? (
+        {validDates && lengthOk && !clash && codeCheck?.valid !== true ? (
           <Message
             text={`${days} ${days === 1 ? 'day' : 'days'}: ${formatMoney(subtotal, car.currency)} + deposit ${formatMoney(car.depositMinor, car.currency)} = ${formatMoney(subtotal + car.depositMinor, car.currency)}`}
             tone="ok"
