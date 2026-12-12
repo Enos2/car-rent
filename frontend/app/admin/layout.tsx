@@ -14,6 +14,7 @@ const LINKS = [
   { href: '/admin/today', label: 'Today', permission: 'bookings.read' },
   { href: '/admin/verifications', label: 'Verifications', permission: 'verification.review' },
   { href: '/admin/cars', label: 'Cars', permission: 'cars.review' },
+  { href: '/admin/insurance', label: 'Insurance renewals', permission: 'cars.review' },
   { href: '/admin/bookings', label: 'Bookings', permission: 'bookings.read' },
   { href: '/admin/disputes', label: 'Disputes', permission: 'support.handle' },
   { href: '/admin/payouts', label: 'Payouts', permission: 'finance.read' },

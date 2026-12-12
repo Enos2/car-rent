@@ -2,8 +2,8 @@
 // File: frontend/app/owner/page.tsx
 // Purpose: The owner dashboard: balance, live cars and latest bookings at a glance,
 //          and the list of the owner's cars with their status, a link to manage each
-//          one and (for cars that can be booked) a link to its calendar for blocking
-//          dates.
+//          one and (for cars that can be booked) links to its calendar for blocking
+//          dates and to its insurance page.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -149,9 +149,14 @@ export default async function OwnerPage({
                       Manage
                     </Link>{' '}
                     {car.status === 'live' || car.status === 'paused' ? (
-                      <Link href={`/owner/cars/${car.id}/calendar`} className="btn btn-ghost btn-small">
-                        Calendar
-                      </Link>
+                      <>
+                        <Link href={`/owner/cars/${car.id}/calendar`} className="btn btn-ghost btn-small">
+                          Calendar
+                        </Link>{' '}
+                        <Link href={`/owner/cars/${car.id}/insurance`} className="btn btn-ghost btn-small">
+                          Insurance
+                        </Link>
+                      </>
                     ) : null}
                   </td>
                 </tr>
