@@ -36,6 +36,7 @@ import { todayRoutes } from './operations/routes.js';
 import { paymentRoutes } from './payments/routes.js';
 import { payoutRoutes } from './payouts/routes.js';
 import { postRoutes } from './posts/routes.js';
+import { promoCodeRoutes } from './promocodes/routes.js';
 import { promotionRoutes } from './promotions/routes.js';
 import { pushRoutes } from './push/routes.js';
 import { receiptRoutes } from './receipts/routes.js';
@@ -123,6 +124,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(favouriteRoutes, { prefix: '/api/v1' });
   await app.register(adminCarRoutes, { prefix: '/api/v1' });
   await app.register(bookingRoutes, { prefix: '/api/v1' });
+  await app.register(promoCodeRoutes, { prefix: '/api/v1' });
   await app.register(bookingMessageRoutes, { prefix: '/api/v1' });
   await app.register(receiptRoutes, { prefix: '/api/v1' });
   await app.register(paymentRoutes, { prefix: '/api/v1' });

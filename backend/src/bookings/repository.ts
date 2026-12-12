@@ -1,15 +1,17 @@
 // Project: Via Nostra
 // File: backend/src/bookings/repository.ts
 // Purpose: All database work for bookings: creating a booking without double-booking
-//          a car or booking over dates the owner blocked, listing, and every step of its
-//          life (pay, hand over, confirm receipt, return, cancel). Each step that moves
-//          money also writes to the ledger in the same database transaction, so the two
-//          never disagree.
+//          a car or booking over dates the owner blocked (and applying a discount code,
+//          which Via Nostra pays for out of its commission, so the owner's share never
+//          changes), listing, and every step of its life (pay, hand over, confirm
+//          receipt, return, cancel). Each step that moves money also writes to the
+//          ledger in the same database transaction, so the two never disagree.
 
 import type pg from 'pg';
 import { pool } from '../db.js';
 import { postLedgerTransaction } from '../payments/ledger.js';
 import type { PaymentProvider } from '../payments/provider.js';
+import { evaluatePromo } from '../promocodes/evaluate.js';
 import type { AccountType } from '../users/repository.js';
 import {
   MAX_AMOUNT_MINOR,
@@ -37,6 +39,8 @@ export type Booking = {
   commissionBps: number;
   commissionMinor: number;
   ownerShareMinor: number;
+  discountMinor: number;
+  promoCode: string | null;
   expiresAt: Date | null;
   paidAt: Date | null;
   handedOverAt: Date | null;
@@ -88,7 +92,9 @@ const BOOKING_COLUMNS = `
   b.days, b.currency, b.daily_price_minor AS "dailyPriceMinor",
   b.subtotal_minor AS "subtotalMinor", b.deposit_minor AS "depositMinor",
   b.commission_bps AS "commissionBps", b.commission_minor AS "commissionMinor",
-  b.owner_share_minor AS "ownerShareMinor", b.expires_at AS "expiresAt",
+  b.owner_share_minor AS "ownerShareMinor",
+  b.discount_minor AS "discountMinor", b.promo_code AS "promoCode",
+  b.expires_at AS "expiresAt",
   b.paid_at AS "paidAt", b.handed_over_at AS "handedOverAt",
   b.receipt_confirmed_at AS "receiptConfirmedAt", b.returned_at AS "returnedAt",
   b.cancelled_at AS "cancelledAt", b.cancelled_by AS "cancelledBy",
@@ -222,23 +228,23 @@ export type CreateOutcome =
   | { ok: true; booking: Booking }
   | {
       ok: false;
-      reason: 'not_bookable' | 'own_car' | 'days_out_of_range' | 'dates_taken' | 'too_large';
+      reason: 'not_bookable' | 'own_car' | 'days_out_of_range' | 'dates_taken' | 'too_large' | 'promo_invalid';
       minDays?: number;
       maxDays?: number;
+      message?: string;
     };
 
-async function tryCreate(
-  client: pg.PoolClient,
-  input: {
-    carId: string;
-    renterId: string;
-    startDate: string;
-    endDate: string;
-    holdMinutes: number;
-    commissionBps: (accountType: AccountType) => number;
-  },
-  days: number,
-): Promise<CreateOutcome> {
+type CreateInput = {
+  carId: string;
+  renterId: string;
+  startDate: string;
+  endDate: string;
+  holdMinutes: number;
+  commissionBps: (accountType: AccountType) => number;
+  promoCode?: string;
+};
+
+async function tryCreate(client: pg.PoolClient, input: CreateInput, days: number): Promise<CreateOutcome> {
   // Lock the car's row so two people cannot book the same dates at the same moment (and
   // an owner cannot block dates while someone is booking them).
   const carResult = await client.query<{
@@ -314,13 +320,36 @@ async function tryCreate(
     return { ok: false, reason: 'dates_taken' };
   }
 
+  // A discount code. Via Nostra pays for it out of its commission: the renter pays less,
+  // the commission is smaller by the same amount, and the owner's share does not change.
+  let discountMinor = 0;
+  let promoId: string | null = null;
+  let promoCode: string | null = null;
+  if (input.promoCode) {
+    const promo = await evaluatePromo((sql, params) => client.query(sql, params), {
+      code: input.promoCode,
+      userId: input.renterId,
+      currency: car.currency.trim(),
+      days,
+      grossSubtotalMinor: price.subtotalMinor,
+      commissionMinor: price.commissionMinor,
+      lock: true,
+    });
+    if (!promo.ok) {
+      return { ok: false, reason: 'promo_invalid', message: promo.message };
+    }
+    discountMinor = promo.discountMinor;
+    promoId = promo.promoId;
+    promoCode = promo.code;
+  }
+
   const inserted = await client.query<Booking>(
     `INSERT INTO bookings AS b
        (car_id, renter_id, owner_id, hub_id, start_date, end_date, days, currency,
         daily_price_minor, subtotal_minor, deposit_minor, commission_bps,
-        commission_minor, owner_share_minor, expires_at)
+        commission_minor, owner_share_minor, expires_at, discount_minor, promo_code)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-             now() + make_interval(mins => $15::int))
+             now() + make_interval(mins => $15::int), $16, $17)
      RETURNING ${BOOKING_COLUMNS}`,
     [
       input.carId,
@@ -332,29 +361,31 @@ async function tryCreate(
       days,
       car.currency,
       car.dailyPriceMinor,
-      price.subtotalMinor,
+      price.subtotalMinor - discountMinor,
       price.depositMinor,
       commissionBps,
-      price.commissionMinor,
+      price.commissionMinor - discountMinor,
       price.ownerShareMinor,
       input.holdMinutes,
+      discountMinor,
+      promoCode,
     ],
   );
   const booking = inserted.rows[0];
   if (!booking) {
     throw new Error('The booking was not created');
   }
+  if (promoId) {
+    await client.query(
+      `INSERT INTO promo_redemptions (promo_id, booking_id, user_id, discount_minor)
+       VALUES ($1, $2, $3, $4)`,
+      [promoId, booking.id, input.renterId, discountMinor],
+    );
+  }
   return { ok: true, booking };
 }
 
-export async function createBooking(input: {
-  carId: string;
-  renterId: string;
-  startDate: string;
-  endDate: string;
-  holdMinutes: number;
-  commissionBps: (accountType: AccountType) => number;
-}): Promise<CreateOutcome> {
+export async function createBooking(input: CreateInput): Promise<CreateOutcome> {
   const days = daysBetween(input.startDate, input.endDate);
   const client = await pool.connect();
   try {

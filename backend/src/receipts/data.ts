@@ -1,10 +1,12 @@
 // Project: Via Nostra
 // File: backend/src/receipts/data.ts
 // Purpose: Works out what goes on a receipt. A renter's payment receipt (what they paid:
-//          the rental and the refundable deposit, and how) exists once a booking is paid.
-//          An owner's earnings statement (the rental, Via Nostra's commission and what
-//          the owner earned) exists once the renter confirmed receiving the car. Each
-//          gets a permanent sequential number the first time it is asked for.
+//          the rental, any discount code, and the refundable deposit, and how) exists
+//          once a booking is paid. An owner's earnings statement (the rental at the
+//          owner's own price, Via Nostra's full commission and what the owner earned)
+//          exists once the renter confirmed receiving the car; a discount never changes
+//          it, because Via Nostra pays for discounts. Each gets a permanent sequential
+//          number the first time it is asked for.
 
 import { getBookingItem, listPayments } from '../bookings/repository.js';
 import { pool } from '../db.js';
@@ -83,6 +85,7 @@ export async function getReceipt(
 
   const hub = await pool.query<{ address: string }>(`SELECT address FROM hubs WHERE id = $1`, [booking.hubId]);
   const days = `${booking.days} ${booking.days === 1 ? 'day' : 'days'}`;
+  const discount = booking.discountMinor;
   const common = {
     number: `VN-${row.number.padStart(6, '0')}`,
     issuedAt: row.issuedAt,
@@ -101,10 +104,15 @@ export async function getReceipt(
   };
 
   if (kind === 'owner_statement') {
+    // The owner sees their own price and the full commission: a discount is Via Nostra's
+    // cost and never changes what the owner earns.
     const deduction = booking.depositDeductionMinor;
     const lines = [
-      { label: `Rental income, ${days}`, amountMinor: booking.subtotalMinor },
-      { label: `Via Nostra commission (${booking.commissionBps / 100}%)`, amountMinor: -booking.commissionMinor },
+      { label: `Rental income, ${days}`, amountMinor: booking.subtotalMinor + discount },
+      {
+        label: `Via Nostra commission (${booking.commissionBps / 100}%)`,
+        amountMinor: -(booking.commissionMinor + discount),
+      },
     ];
     if (deduction > 0) {
       lines.push({ label: 'Damage deduction paid to you', amountMinor: deduction });
@@ -142,6 +150,15 @@ export async function getReceipt(
     code = charge?.providerReference ?? null;
   }
 
+  const lines = [{ label: `Rental, ${days}`, amountMinor: booking.subtotalMinor + discount }];
+  if (discount > 0) {
+    lines.push({
+      label: `Discount${booking.promoCode ? ` (${booking.promoCode})` : ''}`,
+      amountMinor: -discount,
+    });
+  }
+  lines.push({ label: 'Refundable deposit', amountMinor: booking.depositMinor });
+
   const notes = ['The deposit is refundable. It is returned after the car is back, minus any damage deduction.'];
   if (booking.status === 'cancelled' && booking.refundMinor !== null) {
     notes.push(`Refunded to you after cancellation: ${formatMoney(booking.refundMinor, booking.currency)}.`);
@@ -152,10 +169,7 @@ export async function getReceipt(
       ...common,
       kind,
       party: { label: 'Received from', name: booking.renterName },
-      lines: [
-        { label: `Rental, ${days}`, amountMinor: booking.subtotalMinor },
-        { label: 'Refundable deposit', amountMinor: booking.depositMinor },
-      ],
+      lines,
       totalLabel: 'Total paid',
       totalMinor: booking.subtotalMinor + booking.depositMinor,
       payment: { method: methodLabel(provider), code },

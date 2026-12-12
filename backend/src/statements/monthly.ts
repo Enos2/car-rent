@@ -2,9 +2,10 @@
 // File: backend/src/statements/monthly.ts
 // Purpose: Works out an owner's statement for one month in one currency, straight from
 //          the ledger: the balance at the start of the month, what was earned (each
-//          rental, with the commission Via Nostra kept), what was set aside for payouts,
-//          what came back from rejected payouts, the balance at the end of the month,
-//          and the month's payouts with their M-Pesa codes. Months run on Nairobi time.
+//          rental, with the full commission Via Nostra kept, before any discount code it
+//          paid for), what was set aside for payouts, what came back from rejected
+//          payouts, the balance at the end of the month, and the month's payouts with
+//          their M-Pesa codes. Months run on Nairobi time.
 
 import { pool } from '../db.js';
 
@@ -87,7 +88,7 @@ export async function getMonthlyStatement(
               to_char(b.start_date, 'YYYY-MM-DD') AS "startDate",
               to_char(b.end_date, 'YYYY-MM-DD') AS "endDate",
               (-SUM(e.amount_minor))::int AS "earnedMinor",
-              b.commission_minor AS "commissionMinor"
+              (b.commission_minor + b.discount_minor) AS "commissionMinor"
        FROM ledger_entries e
        JOIN ledger_transactions t ON t.id = e.transaction_id
        JOIN bookings b ON b.id = t.booking_id
@@ -95,7 +96,7 @@ export async function getMonthlyStatement(
        CROSS JOIN bounds
        WHERE e.user_id = $2 AND e.account::text = 'owner_payable' AND e.currency = $3
          AND e.amount_minor < 0 AND t.kind::text <> 'payout_rejected' AND ${IN_MONTH}
-       GROUP BY t.booking_id, c.make, c.model, b.start_date, b.end_date, b.commission_minor
+       GROUP BY t.booking_id, c.make, c.model, b.start_date, b.end_date, b.commission_minor, b.discount_minor
        ORDER BY min(e.created_at)`,
       params,
     ),

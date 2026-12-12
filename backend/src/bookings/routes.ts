@@ -1,11 +1,11 @@
 // Project: Via Nostra
 // File: backend/src/bookings/routes.ts
 // Purpose: The web addresses renters and owners use for bookings: see a car's blocked
-//          dates, book a car, pay (at once, or with M-Pesa and similar providers by
-//          starting a payment and waiting for the provider to confirm it), confirm that
-//          the car was received, cancel, and list or open their bookings. Renters never
-//          see the commission amounts. The other person is notified when a booking is
-//          paid, confirmed or cancelled.
+//          dates, book a car (with an optional discount code), pay (at once, or with
+//          M-Pesa and similar providers by starting a payment and waiting for the
+//          provider to confirm it), confirm that the car was received, cancel, and list
+//          or open their bookings. Renters never see the commission amounts. The other
+//          person is notified when a booking is paid, confirmed or cancelled.
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
@@ -33,6 +33,9 @@ import { bookingListSchema, cancelSchema, createBookingSchema } from './schemas.
 // The phone a renter pays from (for M-Pesa). The provider checks it properly.
 const payBodySchema = z.strictObject({ phone: z.string().trim().max(20).optional() });
 
+// An optional discount code, sent beside the dates.
+const promoCodeSchema = z.string().trim().max(30).optional();
+
 function createFailure(
   reply: FastifyReply,
   outcome: Extract<CreateOutcome, { ok: false }>,
@@ -53,6 +56,8 @@ function createFailure(
       return sendError(reply, 409, 'Conflict', 'The car is not available on those dates');
     case 'too_large':
       return sendError(reply, 400, 'Bad Request', 'The total amount is too large');
+    case 'promo_invalid':
+      return sendError(reply, 400, 'Bad Request', outcome.message ?? 'This discount code cannot be used');
   }
 }
 
@@ -91,7 +96,14 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
       if (account.verificationStatus !== 'verified') {
         return sendError(reply, 403, 'Forbidden', 'Your account must be verified before you can book a car');
       }
-      const body = createBookingSchema.safeParse(request.body);
+
+      // The discount code travels beside the dates but is checked on its own.
+      const { promoCode: rawPromo, ...rest } = (request.body ?? {}) as Record<string, unknown>;
+      const promo = promoCodeSchema.safeParse(rawPromo);
+      if (!promo.success) {
+        return sendValidationError(reply, promo.error);
+      }
+      const body = createBookingSchema.safeParse(rest);
       if (!body.success) {
         return sendValidationError(reply, body.error);
       }
@@ -115,6 +127,7 @@ export async function bookingRoutes(app: FastifyInstance): Promise<void> {
         holdMinutes: config.bookingHoldMinutes,
         commissionBps: (accountType) =>
           accountType === 'company' ? config.commissionBpsCompany : config.commissionBpsIndividual,
+        ...(promo.data ? { promoCode: promo.data } : {}),
       });
       if (!outcome.ok) {
         return createFailure(reply, outcome);
