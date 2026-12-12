@@ -99,7 +99,8 @@ export function linkToRoute(link: string): Route | null {
   if (booking?.[1]) {
     return { name: 'booking', id: booking[1] };
   }
-  const car = /^\/owner\/cars\/([0-9a-f-]{36})$/i.exec(link);
+  // A car, or one of its pages (its calendar or its insurance): the car's management screen.
+  const car = /^\/owner\/cars\/([0-9a-f-]{36})(\/[a-z-]+)?$/i.exec(link);
   if (car?.[1]) {
     return { name: 'manageCar', id: car[1] };
   }

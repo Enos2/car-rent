@@ -2,10 +2,11 @@
 // File: mobile/src/screens/ManageCarScreen.tsx
 // Purpose: Managing one car: its status and what is still missing, the three documents
 //          (logbook, registration, insurance with its expiry date), the photos (add and
-//          delete), choosing the hub and sending the car for review, blocking and
-//          unblocking dates once the car can be booked, and pausing, resuming or
-//          removing it. What can be changed at each stage is decided by the API; this
-//          screen only shows the buttons that fit.
+//          delete), choosing the hub and sending the car for review, and, once the car
+//          can be booked, its insurance (how many days are left, and uploading a renewed
+//          policy for a hub manager to check) and blocking and unblocking dates, and
+//          pausing, resuming or removing it. What can be changed at each stage is decided
+//          by the API; this screen only shows the buttons that fit.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -33,13 +34,22 @@ const BLOCK_STATUSES = ['live', 'paused'];
 
 type Block = { id: string; startDate: string; endDate: string; note: string | null };
 
+type InsuranceInfo = {
+  car: { status: string; pausedForInsurance: boolean };
+  insurance: { expiresOn: string; daysLeft: number; expired: boolean } | null;
+  pending: { id: string; expiresOn: string } | null;
+  lastRejected: { reason: string | null } | null;
+};
+
 export default function ManageCarScreen({ id }: { id: string }) {
   const nav = useNav();
   const [data, setData] = useState<OwnerCarDetail | null>(null);
   const [hubs, setHubs] = useState<Hub[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
+  const [insuranceInfo, setInsuranceInfo] = useState<InsuranceInfo | null>(null);
   const [hubId, setHubId] = useState('');
   const [expiry, setExpiry] = useState('');
+  const [renewalExpiry, setRenewalExpiry] = useState('');
   const [blockStart, setBlockStart] = useState('');
   const [blockEnd, setBlockEnd] = useState('');
   const [blockNote, setBlockNote] = useState('');
@@ -50,10 +60,11 @@ export default function ManageCarScreen({ id }: { id: string }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const load = useCallback(async () => {
-    const [car, hubList, blockList] = await Promise.all([
+    const [car, hubList, blockList, insurance] = await Promise.all([
       request<OwnerCarDetail>(`/cars/mine/${encodeURIComponent(id)}`),
       request<{ items: Hub[] }>('/hubs', { auth: false }),
       request<{ items: Block[] }>(`/cars/${encodeURIComponent(id)}/blocks`),
+      request<InsuranceInfo>(`/cars/${encodeURIComponent(id)}/insurance`),
     ]);
     if (!car.ok) {
       setError(describeError(car.error));
@@ -67,6 +78,9 @@ export default function ManageCarScreen({ id }: { id: string }) {
     }
     if (blockList.ok) {
       setBlocks(blockList.data.items);
+    }
+    if (insurance.ok) {
+      setInsuranceInfo(insurance.data);
     }
   }, [id]);
 
@@ -111,6 +125,25 @@ export default function ManageCarScreen({ id }: { id: string }) {
     );
   }
 
+  async function renewInsurance() {
+    if (!DATE_PATTERN.test(renewalExpiry.trim())) {
+      setTone('error');
+      setMessage('Type the date the new policy ends, like 2027-06-30.');
+      return;
+    }
+    const file = await pickDocument();
+    if (!file) {
+      return;
+    }
+    const ok = await run(
+      () => uploadFile(`/cars/${encodeURIComponent(id)}/insurance?expiresOn=${renewalExpiry.trim()}`, file),
+      'Sent. A hub manager will check it, and you will be told the result.',
+    );
+    if (ok) {
+      setRenewalExpiry('');
+    }
+  }
+
   async function addBlock() {
     if (!DATE_PATTERN.test(blockStart.trim()) || !DATE_PATTERN.test(blockEnd.trim())) {
       setTone('error');
@@ -149,6 +182,7 @@ export default function ManageCarScreen({ id }: { id: string }) {
   const base = `/cars/${encodeURIComponent(car.id)}`;
   const canEditDocuments = DOCUMENT_STATUSES.includes(car.status);
   const canEditPhotos = PHOTO_STATUSES.includes(car.status);
+  const policy = insuranceInfo?.insurance ?? null;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
@@ -170,6 +204,43 @@ export default function ManageCarScreen({ id }: { id: string }) {
         <Message text="Approved. Bring the car to the hub you chose. It goes live after the hub inspection." tone="ok" />
       ) : null}
       {car.status === 'suspended' ? <Message text="This car was suspended by our team. Contact support." tone="error" /> : null}
+
+      {BLOCK_STATUSES.includes(car.status) && insuranceInfo ? (
+        <>
+          <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginVertical: 8 }}>Insurance</Text>
+          {insuranceInfo.car.pausedForInsurance ? (
+            <Message text="This car is paused because its insurance ended. It cannot be booked until a renewed policy is approved." tone="error" />
+          ) : null}
+          <Card>
+            {policy ? (
+              <>
+                <Text style={{ color: colors.text, fontWeight: '700' }}>Valid until {formatDate(policy.expiresOn)}</Text>
+                <View style={{ flexDirection: 'row', marginTop: 6 }}>
+                  <Badge
+                    text={policy.expired ? 'Ended' : `${policy.daysLeft} ${policy.daysLeft === 1 ? 'day' : 'days'} left`}
+                    tone={policy.expired ? 'bad' : policy.daysLeft <= 30 ? 'warn' : 'ok'}
+                  />
+                </View>
+              </>
+            ) : (
+              <Muted>No insurance is on file for this car.</Muted>
+            )}
+            <Muted>You are warned 30, 14, 7, 3 and 1 days before it ends. On the day it ends the car is paused automatically.</Muted>
+          </Card>
+          {insuranceInfo.pending ? (
+            <Message text={`A renewal ending ${formatDate(insuranceInfo.pending.expiresOn)} is waiting to be checked. You will be told the result.`} tone="info" />
+          ) : (
+            <Card>
+              {insuranceInfo.lastRejected ? (
+                <Message text={`Your last renewal was not accepted: ${insuranceInfo.lastRejected.reason ?? ''}. Please upload it again.`} tone="error" />
+              ) : null}
+              <Input label="The new policy ends on" value={renewalExpiry} onChangeText={setRenewalExpiry} placeholder="2027-06-30" autoCorrect={false} />
+              <Button title="Upload the renewed policy" loading={busy} disabled={!renewalExpiry.trim()} onPress={() => void renewInsurance()} />
+              <Muted>A hub manager checks it, usually within one working day. Do not wait for the last day.</Muted>
+            </Card>
+          )}
+        </>
+      ) : null}
 
       {BLOCK_STATUSES.includes(car.status) ? (
         <>
