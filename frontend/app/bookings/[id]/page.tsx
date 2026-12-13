@@ -3,10 +3,10 @@
 // Purpose: One booking: its status and timeline, the price, where to collect the car,
 //          and the buttons that fit the stage: pay (asking for an M-Pesa phone number
 //          when the site uses M-Pesa, with a waiting screen while the payment is
-//          confirmed), download the receipt once paid, message the owner, confirm that
-//          the car was received, report a problem while the rental is under way or after
-//          it, cancel, or (after the return) rate the rental. The renter's money is held
-//          until they confirm.
+//          confirmed), download the receipt and add the rental to a calendar once paid,
+//          message the owner, confirm that the car was received, report a problem while
+//          the rental is under way or after it, cancel, or (after the return) rate the
+//          rental. The renter's money is held until they confirm.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -38,6 +38,9 @@ const DISPUTE_STATUSES = ['handed_over', 'in_progress', 'completed'];
 
 // The bookings where the renter and the owner can write to each other.
 const CHAT_STATUSES = ['confirmed', 'handed_over', 'in_progress', 'completed'];
+
+// The bookings that are still to come or under way, which are worth putting in a calendar.
+const CALENDAR_STATUSES = ['confirmed', 'handed_over', 'in_progress'];
 
 export default async function BookingPage({
   params,
@@ -231,6 +234,14 @@ export default async function BookingPage({
             <p>
               <a href={`/bookings/${booking.id}/receipt`} className="btn btn-ghost">
                 Download receipt (PDF)
+              </a>
+            </p>
+          ) : null}
+
+          {isRenter && CALENDAR_STATUSES.includes(booking.status) ? (
+            <p>
+              <a href={`/bookings/${booking.id}/calendar`} className="btn btn-ghost">
+                Add to my calendar
               </a>
             </p>
           ) : null}

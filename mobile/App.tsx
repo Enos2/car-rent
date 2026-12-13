@@ -25,6 +25,7 @@ import ChatScreen from './src/screens/ChatScreen';
 import DisputeScreen from './src/screens/DisputeScreen';
 import DisputesScreen from './src/screens/DisputesScreen';
 import FavouritesScreen from './src/screens/FavouritesScreen';
+import InsightsScreen from './src/screens/InsightsScreen';
 import ManageCarScreen from './src/screens/ManageCarScreen';
 import NewCarScreen from './src/screens/NewCarScreen';
 import NewDisputeScreen from './src/screens/NewDisputeScreen';
@@ -98,7 +99,10 @@ function Shell({ isOwner }: { isOwner: boolean }) {
           ? route.kind === 'payment'
             ? 'bookings'
             : 'owner'
-          : route.name === 'promotions' || route.name === 'newCar' || route.name === 'manageCar'
+          : route.name === 'promotions' ||
+              route.name === 'newCar' ||
+              route.name === 'manageCar' ||
+              route.name === 'insights'
             ? 'owner'
             : route.name === 'verify' ||
                 route.name === 'favourites' ||
@@ -118,6 +122,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
     chat: 'Messages',
     receipt: 'Receipt',
     owner: 'Owner',
+    insights: 'Insights',
     newCar: 'Add a car',
     manageCar: 'Manage car',
     promotions: 'Promotions',
@@ -155,6 +160,9 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       break;
     case 'owner':
       screen = <OwnerScreen />;
+      break;
+    case 'insights':
+      screen = <InsightsScreen />;
       break;
     case 'newCar':
       screen = <NewCarScreen />;

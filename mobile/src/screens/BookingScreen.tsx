@@ -3,14 +3,15 @@
 // Purpose: One booking: its status, dates, price and the hub to collect the car from, and
 //          the buttons that fit the stage: pay (asking for the M-Pesa phone number when
 //          the site uses M-Pesa, then waiting for the payment to be confirmed with the
-//          screen refreshing by itself), see the receipt once paid, message the owner,
-//          confirm that the car was received, report a problem while the rental is under
-//          way or after it, or cancel. For test payments it also shows buttons that play
-//          the payment provider.
+//          screen refreshing by itself), see the receipt and add the rental to the phone's
+//          calendar once paid, message the owner, confirm that the car was received, report
+//          a problem while the rental is under way or after it, or cancel. For test
+//          payments it also shows buttons that play the payment provider.
 
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Linking, ScrollView, Text, View } from 'react-native';
 import { describeError, request } from '../api';
+import { API_URL } from '../config';
 import { formatDate, formatDateTime, formatMoney } from '../format';
 import { useNav } from '../nav';
 import { colors } from '../theme';
@@ -23,6 +24,9 @@ const DISPUTE_STATUSES: BookingStatus[] = ['handed_over', 'in_progress', 'comple
 
 // The bookings where the renter and the owner can write to each other.
 export const CHAT_STATUSES: BookingStatus[] = ['confirmed', 'handed_over', 'in_progress', 'completed'];
+
+// The bookings still to come or under way, which are worth putting in the calendar.
+const CALENDAR_STATUSES: BookingStatus[] = ['confirmed', 'handed_over', 'in_progress'];
 
 export function statusLabel(status: BookingStatus): { text: string; tone: 'neutral' | 'ok' | 'warn' | 'bad' } {
   switch (status) {
@@ -93,6 +97,24 @@ export default function BookingScreen({ id }: { id: string }) {
     await load();
   }
 
+  // Asks for a private link that lasts 5 minutes and opens it, so the phone offers to add the
+  // rental to its calendar.
+  async function addToCalendar() {
+    setBusy(true);
+    setMessage('');
+    const result = await request<{ path: string }>(`/bookings/${encodeURIComponent(id)}/calendar-link`, { method: 'POST' });
+    setBusy(false);
+    if (!result.ok) {
+      setTone('error');
+      setMessage(describeError(result.error));
+      return;
+    }
+    await Linking.openURL(`${API_URL}${result.data.path}`).catch(() => {
+      setTone('error');
+      setMessage('Your phone could not open the calendar file.');
+    });
+  }
+
   if (error && !data) {
     return <View style={{ padding: 16 }}><Message text={error} tone="error" /></View>;
   }
@@ -130,6 +152,9 @@ export default function BookingScreen({ id }: { id: string }) {
         <View style={{ height: 10 }} />
         {booking.paidAt ? (
           <Button title="See your receipt" kind="ghost" onPress={() => nav.push({ name: 'receipt', bookingId: booking.id, kind: 'payment' })} />
+        ) : null}
+        {CALENDAR_STATUSES.includes(booking.status) ? (
+          <Button title="Add to my calendar" kind="ghost" disabled={busy} onPress={() => void addToCalendar()} />
         ) : null}
         {CHAT_STATUSES.includes(booking.status) ? (
           <Button title="Message the owner" kind="ghost" onPress={() => nav.push({ name: 'chat', bookingId: booking.id })} />

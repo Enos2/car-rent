@@ -1,10 +1,10 @@
 // Project: Via Nostra
 // File: mobile/src/screens/OwnerScreen.tsx
-// Purpose: The owner's home in the app: what can be withdrawn, their cars with their
-//          status (tap one to manage it, or add a new one), their latest bookings with
-//          their own share, a way to message the renter and, once the renter has the
-//          car, an earnings statement, and a way into the promotions. Requesting
-//          payouts is done on the website.
+// Purpose: The owner's home in the app: what can be withdrawn, a way into the insights,
+//          their cars with their status (tap one to manage it, or add a new one), their
+//          latest bookings with their own share, a way to message the renter and, once the
+//          renter has the car, an earnings statement, and a way into the promotions.
+//          Requesting payouts is done on the website.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
@@ -94,6 +94,7 @@ export default function OwnerScreen() {
           ))
         )}
         <View style={{ height: 8 }} />
+        <Button title="Earnings and busy days" kind="ghost" onPress={() => nav.push({ name: 'insights' })} />
         <Button title="Request a payout (website)" kind="ghost" onPress={() => void Linking.openURL(`${WEB_URL}/owner/payouts`)} />
       </Card>
 
@@ -120,7 +121,7 @@ export default function OwnerScreen() {
                 <Muted>
                   {car.plateNumber} · {formatMoney(car.dailyPriceMinor, car.currency)} / day
                 </Muted>
-                <Muted>Tap to manage, and to block dates</Muted>
+                <Muted>Tap to manage, block dates and renew insurance</Muted>
               </Card>
             </Pressable>
           );
