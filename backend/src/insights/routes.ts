@@ -1,10 +1,11 @@
 // Project: Via Nostra
 // File: backend/src/insights/routes.ts
-// Purpose: The numbers behind an owner's insights page: what they earned and how many
-//          rentals they had in each of the last months, the totals, and for each car its
-//          rentals, its earnings and how busy it was over the last 90 days. Earnings are
-//          what the owner actually received (their share, after Via Nostra's commission),
-//          counted when the renter confirmed receiving the car. Months run on Nairobi time.
+// Purpose: Two things for owners. Their insights: what they earned and how many rentals they
+//          had in each of the last months, the totals, and for each car its rentals, its
+//          earnings and how busy it was over the last 90 days (earnings are what the owner
+//          actually received, counted when the renter confirmed receiving the car; months
+//          run on Nairobi time). And a price guide: what similar live cars charge per day,
+//          widening from the same make and model until at least 3 cars match.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -18,8 +19,37 @@ const querySchema = z.object({
   currency: z.string().trim().length(3).toUpperCase().optional(),
 });
 
+const guideQuery = z.object({
+  make: z.string().trim().min(1).max(60),
+  model: z.string().trim().min(1).max(60).optional(),
+  city: z.string().trim().min(1).max(100).optional(),
+  currency: z.string().trim().length(3).toUpperCase().default('KES'),
+});
+
 const TODAY = `(now() AT TIME ZONE 'Africa/Nairobi')::date`;
 const WINDOW_DAYS = 90;
+const ENOUGH = 3;
+
+type GuideScope = 'same_model_city' | 'same_model' | 'same_make_city' | 'same_make' | 'same_city' | 'all';
+
+type Stats = { count: number; min: number | null; max: number | null; median: number | null };
+
+// The prices of the live cars that can be rented now, in one currency, narrowed by the
+// extra conditions.
+async function priceStats(currency: string, extra: string[], values: unknown[]): Promise<Stats> {
+  const result = await pool.query<Stats>(
+    `SELECT count(*)::int AS count, min(c.daily_price_minor)::int AS min, max(c.daily_price_minor)::int AS max,
+            (percentile_cont(0.5) WITHIN GROUP (ORDER BY c.daily_price_minor))::float8 AS median
+     FROM cars c
+     JOIN hubs h ON h.id = c.hub_id
+     JOIN users u ON u.id = c.owner_id
+     WHERE c.status = 'live' AND h.is_active = true AND u.is_active = true
+       AND u.verification_status = 'verified' AND c.currency = $1
+       ${extra.map((condition) => `AND ${condition}`).join(' ')}`,
+    [currency, ...values],
+  );
+  return result.rows[0] ?? { count: 0, min: null, max: null, median: null };
+}
 
 export async function insightRoutes(app: FastifyInstance): Promise<void> {
   app.get('/owner/insights', { preHandler: requireUser }, async (request, reply) => {
@@ -109,6 +139,64 @@ export async function insightRoutes(app: FastifyInstance): Promise<void> {
         ...car,
         occupancyPercent: Math.min(100, Math.round((car.rentedDays / WINDOW_DAYS) * 100)),
       })),
+    };
+  });
+
+  // What do similar cars charge per day? Starts with the same make and model and widens until
+  // at least 3 cars match, so a rare car still gets a useful answer.
+  app.get('/owner/price-guide', { preHandler: requireUser }, async (request, reply) => {
+    if (!currentAccount(request).roles.includes('owner')) {
+      return sendError(reply, 403, 'Forbidden', 'Only owner accounts have the price guide');
+    }
+    const query = guideQuery.safeParse(request.query);
+    if (!query.success) {
+      return sendValidationError(reply, query.error);
+    }
+    const { make, model, city, currency } = query.data;
+
+    // From the closest match to the widest.
+    const steps: Array<{ scope: GuideScope; extra: string[]; values: unknown[] }> = [];
+    if (model && city) {
+      steps.push({
+        scope: 'same_model_city',
+        extra: ['lower(c.make) = lower($2)', 'lower(c.model) = lower($3)', 'lower(h.city) = lower($4)'],
+        values: [make, model, city],
+      });
+    }
+    if (model) {
+      steps.push({ scope: 'same_model', extra: ['lower(c.make) = lower($2)', 'lower(c.model) = lower($3)'], values: [make, model] });
+    }
+    if (city) {
+      steps.push({ scope: 'same_make_city', extra: ['lower(c.make) = lower($2)', 'lower(h.city) = lower($3)'], values: [make, city] });
+    }
+    steps.push({ scope: 'same_make', extra: ['lower(c.make) = lower($2)'], values: [make] });
+    if (city) {
+      steps.push({ scope: 'same_city', extra: ['lower(h.city) = lower($2)'], values: [city] });
+    }
+
+    let chosen: { scope: GuideScope | 'few' | 'none'; stats: Stats } | null = null;
+    for (const step of steps) {
+      const stats = await priceStats(currency, step.extra, step.values);
+      if (stats.count >= ENOUGH) {
+        chosen = { scope: step.scope, stats };
+        break;
+      }
+    }
+    if (!chosen) {
+      const all = await priceStats(currency, [], []);
+      chosen = all.count >= ENOUGH ? { scope: 'all', stats: all } : { scope: all.count > 0 ? 'few' : 'none', stats: all };
+    }
+
+    const { scope, stats } = chosen;
+    return {
+      currency,
+      scope,
+      count: stats.count,
+      minMinor: stats.min,
+      medianMinor: stats.median === null ? null : Math.round(stats.median),
+      maxMinor: stats.max,
+      // A typical price in whole currency units, the sort of number an owner would type.
+      suggestedMinor: stats.median === null ? null : Math.round(stats.median / 100) * 100,
     };
   });
 }
