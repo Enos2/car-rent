@@ -1,16 +1,18 @@
 // Project: Via Nostra
 // File: mobile/src/screens/CarScreen.tsx
-// Purpose: One car: its photos, facts, average rating and description, a Save button, the
-//          dates when it is already booked, the latest reviews, and a booking box with
-//          the price and a discount code that can be checked before booking (it shows
-//          what it saves). Booking starts a held reservation and opens the booking
-//          screen, where the person pays.
+// Purpose: One car: its photos, facts, average rating and description, a Save button, a
+//          booking box with a calendar that shows the booked days and lets the person tap
+//          the pick-up and return days (the dates can still be typed), the price, and a
+//          discount code that can be checked before booking (it shows what it saves), the
+//          dates when it is already booked, and the latest reviews. Booking starts a held
+//          reservation and opens the booking screen, where the person pays.
 
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
 import { describeError, request } from '../api';
 import { API_URL } from '../config';
 import { DATE_PATTERN, daysBetween, formatDate, formatMoney } from '../format';
+import MonthCalendar from '../MonthCalendar';
 import { useNav } from '../nav';
 import { Stars } from '../stars';
 import { colors } from '../theme';
@@ -23,6 +25,11 @@ type ReviewData = { summary: { average: number | null; count: number }; items: R
 type CodeCheck =
   | { valid: true; discountMinor: number; totalMinor: number }
   | { valid: false; message: string };
+
+// Today as YYYY-MM-DD, in Nairobi (UTC+3).
+function todayInNairobi(): string {
+  return new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10);
+}
 
 export default function CarScreen({ id, start: initialStart, end: initialEnd }: { id: string; start?: string; end?: string }) {
   const nav = useNav();
@@ -169,6 +176,22 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
         </Text>
         <Muted>Refundable deposit {formatMoney(car.depositMinor, car.currency)}</Muted>
         <View style={{ height: 12 }} />
+
+        <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 4 }}>Pick your dates</Text>
+        <MonthCalendar
+          ranges={blocked}
+          today={todayInNairobi()}
+          start={start}
+          end={end}
+          minDays={car.minRentalDays}
+          maxDays={car.maxRentalDays}
+          onChange={(nextStart, nextEnd) => {
+            setStart(nextStart);
+            setEnd(nextEnd);
+            setCodeCheck(null);
+          }}
+        />
+
         <Input
           label="Pick-up date"
           value={start}

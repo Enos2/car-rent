@@ -1,16 +1,19 @@
 // Project: Via Nostra
 // File: frontend/components/BookingForm.tsx
-// Purpose: The booking box on a car's page: the renter picks the start and end
-//          dates (already filled in when they came from a search by dates), can enter a
-//          discount code, sees the price (rental plus refundable deposit) and creates the
-//          booking. The discount is worked out when the booking is created and shown on
-//          the booking and its receipt.
+// Purpose: The booking box on a car's page: a calendar that shows which days are free and
+//          lets the renter tap the pick-up and return days (the dates can still be typed,
+//          and are already filled in when the renter came from a search by dates), a
+//          discount code, the price (rental plus refundable deposit) and the button that
+//          creates the booking. The discount is worked out when the booking is created and
+//          shown on the booking and its receipt.
 
 'use client';
 
 import { useActionState, useState } from 'react';
 import { createBookingAction } from '@/app/booking-actions';
+import AvailabilityCalendar from '@/components/AvailabilityCalendar';
 import { daysBetween, formatMoney } from '@/lib/format';
+import type { DateRange } from '@/lib/calendar';
 
 type Props = {
   carId: string;
@@ -20,6 +23,7 @@ type Props = {
   minDays: number;
   maxDays: number;
   today: string;
+  blocked: DateRange[];
   initialStart?: string;
   initialEnd?: string;
 };
@@ -39,6 +43,19 @@ export default function BookingForm(props: Props) {
       <input type="hidden" name="carId" value={props.carId} />
 
       {state?.message ? <div className="alert">{state.message}</div> : null}
+
+      <AvailabilityCalendar
+        ranges={props.blocked}
+        today={props.today}
+        start={start}
+        end={end}
+        minDays={props.minDays}
+        maxDays={props.maxDays}
+        onChange={(nextStart, nextEnd) => {
+          setStart(nextStart);
+          setEnd(nextEnd);
+        }}
+      />
 
       <div className="field">
         <label htmlFor="startDate">Pick-up date</label>

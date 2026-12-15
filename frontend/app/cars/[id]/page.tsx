@@ -2,9 +2,9 @@
 // File: frontend/app/cars/[id]/page.tsx
 // Purpose: One car's page: photos, facts, description, the dates it is already
 //          booked, the reviews and rating, a Save button for logged-in people, a report
-//          link, and the booking box. When the visitor came from a search by dates, it
-//          says whether the car is free on those dates and fills them in. Visitors who
-//          are not logged in are asked to log in or sign up to book.
+//          link, and the booking box with an availability calendar. When the visitor came
+//          from a search by dates, it says whether the car is free on those dates and fills
+//          them in. Visitors who are not logged in are asked to log in or sign up to book.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -183,6 +183,7 @@ export default async function CarPage({
               minDays={car.minRentalDays}
               maxDays={car.maxRentalDays}
               today={todayIso()}
+              blocked={blocked}
               initialStart={hasPeriod ? startParam : undefined}
               initialEnd={hasPeriod ? endParam : undefined}
             />
