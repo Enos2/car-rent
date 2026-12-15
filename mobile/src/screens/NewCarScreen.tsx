@@ -1,21 +1,41 @@
 // Project: Via Nostra
 // File: mobile/src/screens/NewCarScreen.tsx
 // Purpose: The form to add a car: its make, model, year, plate and facts, and its daily
-//          price and deposit (typed in normal money, for example 5000). The currency
-//          starts as Kenyan shillings, which M-Pesa needs in whole shillings. The car
-//          starts as a draft, and the next screen is where photos and documents are
-//          added. The API checks everything again.
+//          price and deposit (typed in normal money, for example 5000). The currency starts
+//          as Kenyan shillings, which M-Pesa needs in whole shillings. A button shows what
+//          similar cars on Via Nostra charge per day (the cheapest, the typical and the
+//          dearest), and can fill in the typical price. The car starts as a draft, and the
+//          next screen is where photos and documents are added. The API checks everything
+//          again.
 
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { describeError, request } from '../api';
 import { Chip } from '../chips';
+import { formatMoney } from '../format';
 import { useNav } from '../nav';
 import { colors } from '../theme';
 import { Button, Card, Heading, Input, Message, Muted } from '../ui';
 
 const GEARBOXES = ['automatic', 'manual'];
 const FUELS = ['petrol', 'diesel', 'hybrid', 'electric'];
+
+type Guide = {
+  currency: string;
+  scope: string;
+  count: number;
+  minMinor: number | null;
+  medianMinor: number | null;
+  maxMinor: number | null;
+  suggestedMinor: number | null;
+};
+
+const SCOPE_TEXT: Record<string, string> = {
+  same_model: 'cars of the same make and model',
+  same_make: 'cars of the same make (not enough of your model)',
+  all: 'cars on Via Nostra (not enough close matches)',
+  few: 'the few comparable cars there are',
+};
 
 // "50" or "50.25" in normal money becomes whole minor units (5000 or 5025). Anything
 // else gives null.
@@ -41,8 +61,25 @@ export default function NewCarScreen() {
   const [price, setPrice] = useState('');
   const [deposit, setDeposit] = useState('');
   const [description, setDescription] = useState('');
+  const [guide, setGuide] = useState<Guide | null>(null);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+
+  async function checkPrices() {
+    setChecking(true);
+    setGuide(null);
+    setMessage('');
+    const result = await request<Guide>(
+      `/owner/price-guide?make=${encodeURIComponent(make.trim())}&currency=${currency.trim().toUpperCase()}${model.trim() ? `&model=${encodeURIComponent(model.trim())}` : ''}`,
+    );
+    setChecking(false);
+    if (!result.ok) {
+      setMessage(describeError(result.error));
+      return;
+    }
+    setGuide(result.data);
+  }
 
   async function create() {
     const dailyPriceMinor = toMinor(price);
@@ -87,6 +124,8 @@ export default function NewCarScreen() {
     nav.replace({ name: 'manageCar', id: result.data.car.id });
   }
 
+  const canCheck = make.trim().length > 0 && /^[A-Za-z]{3}$/.test(currency.trim());
+
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
       <Heading>Add a car</Heading>
@@ -95,8 +134,8 @@ export default function NewCarScreen() {
       <Message text={message} tone="error" />
 
       <Card>
-        <Input label="Make" value={make} onChangeText={setMake} placeholder="Toyota" />
-        <Input label="Model" value={model} onChangeText={setModel} placeholder="Corolla" />
+        <Input label="Make" value={make} onChangeText={(text) => { setMake(text); setGuide(null); }} placeholder="Toyota" />
+        <Input label="Model" value={model} onChangeText={(text) => { setModel(text); setGuide(null); }} placeholder="Corolla" />
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Input label="Year" value={year} onChangeText={setYear} keyboardType="number-pad" maxLength={4} />
@@ -123,7 +162,25 @@ export default function NewCarScreen() {
       </Card>
 
       <Card>
-        <Input label="Currency (3 letters)" value={currency} onChangeText={setCurrency} autoCapitalize="characters" maxLength={3} autoCorrect={false} />
+        <Input label="Currency (3 letters)" value={currency} onChangeText={(text) => { setCurrency(text); setGuide(null); }} autoCapitalize="characters" maxLength={3} autoCorrect={false} />
+
+        <Button title="What do similar cars charge?" kind="ghost" loading={checking} disabled={!canCheck} onPress={() => void checkPrices()} />
+        {guide ? (
+          guide.scope === 'none' || guide.count === 0 ? (
+            <Message text="There are no live cars in this currency to compare with yet. Set a price you think is fair." tone="info" />
+          ) : (
+            <View style={{ marginBottom: 8 }}>
+              <Message
+                text={`Compared with ${guide.count} ${SCOPE_TEXT[guide.scope] ?? 'similar cars'}: from ${formatMoney(guide.minMinor ?? 0, guide.currency)} to ${formatMoney(guide.maxMinor ?? 0, guide.currency)} per day, typically ${formatMoney(guide.medianMinor ?? 0, guide.currency)}.`}
+                tone="ok"
+              />
+              {guide.suggestedMinor !== null ? (
+                <Button title={`Use ${formatMoney(guide.suggestedMinor, guide.currency)} per day`} kind="ghost" onPress={() => setPrice(String(guide.suggestedMinor! / 100))} />
+              ) : null}
+            </View>
+          )
+        ) : null}
+
         <Input label="Price per day" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="5000" />
         <Input label="Refundable deposit (optional)" value={deposit} onChangeText={setDeposit} keyboardType="decimal-pad" placeholder="20000" />
         <Input label="Description (optional)" value={description} onChangeText={setDescription} multiline maxLength={2000} style={{ minHeight: 80 }} />

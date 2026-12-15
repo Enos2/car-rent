@@ -1,9 +1,9 @@
 // Project: Via Nostra
 // File: frontend/app/owner/page.tsx
-// Purpose: The owner dashboard: balance, live cars and latest bookings at a glance, a way
-//          into the insights, and the list of the owner's cars with their status, a link to
-//          manage each one and (for cars that can be booked) links to its calendar for
-//          blocking dates and to its insurance page.
+// Purpose: The owner dashboard: balance, live cars and latest bookings at a glance, ways
+//          into the insights and the price guide, and the list of the owner's cars with their
+//          status, a link to manage each one and (for cars that can be booked) links to its
+//          calendar for blocking dates and to its insurance page.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -71,6 +71,7 @@ export default async function OwnerPage({
         <Link href="/owner/payouts">Payouts</Link>
         <Link href="/owner/promotions">Promotions</Link>
         <Link href="/owner/insights">Insights</Link>
+        <Link href="/owner/price-guide">Price guide</Link>
       </div>
 
       <Flash notice={firstParam(query.notice)} error={firstParam(query.error)} />
@@ -83,8 +84,9 @@ export default async function OwnerPage({
 
       {liveCount > 0 ? (
         <div className="callout">
-          Want more bookings? <Link href="/owner/promotions">Promote a live car in the home feed</Link>, or see
-          how your cars are doing in <Link href="/owner/insights">Insights</Link>.
+          Want more bookings? <Link href="/owner/promotions">Promote a live car in the home feed</Link>, check{' '}
+          <Link href="/owner/price-guide">what similar cars charge</Link>, or see how your cars are doing in{' '}
+          <Link href="/owner/insights">Insights</Link>.
         </div>
       ) : null}
 
