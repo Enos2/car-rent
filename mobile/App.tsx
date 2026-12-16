@@ -17,6 +17,7 @@ import { NavProvider, useNav, type Tab } from './src/nav';
 import { linkToRoute } from './src/push';
 import AccountScreen from './src/screens/AccountScreen';
 import AuthScreen from './src/screens/AuthScreen';
+import BookingPhotosScreen from './src/screens/BookingPhotosScreen';
 import BookingScreen from './src/screens/BookingScreen';
 import BookingsScreen from './src/screens/BookingsScreen';
 import CarScreen from './src/screens/CarScreen';
@@ -24,6 +25,7 @@ import CarsScreen from './src/screens/CarsScreen';
 import ChatScreen from './src/screens/ChatScreen';
 import DisputeScreen from './src/screens/DisputeScreen';
 import DisputesScreen from './src/screens/DisputesScreen';
+import ExtendScreen from './src/screens/ExtendScreen';
 import FavouritesScreen from './src/screens/FavouritesScreen';
 import InsightsScreen from './src/screens/InsightsScreen';
 import ManageCarScreen from './src/screens/ManageCarScreen';
@@ -93,7 +95,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
   const activeTab: Tab | null =
     route.name === 'car'
       ? 'cars'
-      : route.name === 'booking' || route.name === 'chat'
+      : route.name === 'booking' || route.name === 'chat' || route.name === 'bookingPhotos' || route.name === 'extend'
         ? 'bookings'
         : route.name === 'receipt'
           ? route.kind === 'payment'
@@ -119,7 +121,9 @@ function Shell({ isOwner }: { isOwner: boolean }) {
     favourites: 'Saved cars',
     bookings: 'My bookings',
     booking: 'Booking',
+    extend: 'Extend rental',
     chat: 'Messages',
+    bookingPhotos: 'Condition photos',
     receipt: 'Receipt',
     owner: 'Owner',
     insights: 'Insights',
@@ -152,8 +156,14 @@ function Shell({ isOwner }: { isOwner: boolean }) {
     case 'booking':
       screen = <BookingScreen key={route.id} id={route.id} />;
       break;
+    case 'extend':
+      screen = <ExtendScreen key={route.bookingId} bookingId={route.bookingId} />;
+      break;
     case 'chat':
       screen = <ChatScreen key={route.bookingId} bookingId={route.bookingId} />;
+      break;
+    case 'bookingPhotos':
+      screen = <BookingPhotosScreen key={route.bookingId} bookingId={route.bookingId} />;
       break;
     case 'receipt':
       screen = <ReceiptScreen key={`${route.bookingId}-${route.kind}`} bookingId={route.bookingId} kind={route.kind} />;

@@ -4,9 +4,10 @@
 //          the buttons that fit the stage: pay (asking for the M-Pesa phone number when
 //          the site uses M-Pesa, then waiting for the payment to be confirmed with the
 //          screen refreshing by itself), see the receipt and add the rental to the phone's
-//          calendar once paid, message the owner, confirm that the car was received, report
-//          a problem while the rental is under way or after it, or cancel. For test
-//          payments it also shows buttons that play the payment provider.
+//          calendar once paid, message the owner, see the condition photos, confirm that
+//          the car was received, extend the rental while the renter has the car, report a
+//          problem while the rental is under way or after it, or cancel. For test payments
+//          it also shows buttons that play the payment provider.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
@@ -22,7 +23,7 @@ import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '..
 // checks the exact window).
 const DISPUTE_STATUSES: BookingStatus[] = ['handed_over', 'in_progress', 'completed'];
 
-// The bookings where the renter and the owner can write to each other.
+// The bookings where the renter and the owner can write to each other and see the photos.
 export const CHAT_STATUSES: BookingStatus[] = ['confirmed', 'handed_over', 'in_progress', 'completed'];
 
 // The bookings still to come or under way, which are worth putting in the calendar.
@@ -150,6 +151,9 @@ export default function BookingScreen({ id }: { id: string }) {
         </Muted>
         {booking.refundMinor !== null ? <Muted>Refunded to you: {formatMoney(booking.refundMinor, booking.currency)}</Muted> : null}
         <View style={{ height: 10 }} />
+        {booking.status === 'in_progress' ? (
+          <Button title="Extend this rental" onPress={() => nav.push({ name: 'extend', bookingId: booking.id })} />
+        ) : null}
         {booking.paidAt ? (
           <Button title="See your receipt" kind="ghost" onPress={() => nav.push({ name: 'receipt', bookingId: booking.id, kind: 'payment' })} />
         ) : null}
@@ -157,7 +161,10 @@ export default function BookingScreen({ id }: { id: string }) {
           <Button title="Add to my calendar" kind="ghost" disabled={busy} onPress={() => void addToCalendar()} />
         ) : null}
         {CHAT_STATUSES.includes(booking.status) ? (
-          <Button title="Message the owner" kind="ghost" onPress={() => nav.push({ name: 'chat', bookingId: booking.id })} />
+          <>
+            <Button title="Message the owner" kind="ghost" onPress={() => nav.push({ name: 'chat', bookingId: booking.id })} />
+            <Button title="Condition photos" kind="ghost" onPress={() => nav.push({ name: 'bookingPhotos', bookingId: booking.id })} />
+          </>
         ) : null}
         {DISPUTE_STATUSES.includes(booking.status) ? (
           <Button title="Report a problem" kind="ghost" onPress={() => nav.push({ name: 'newDispute', bookingId: booking.id })} />

@@ -4,9 +4,10 @@
 //          and the buttons that fit the stage: pay (asking for an M-Pesa phone number
 //          when the site uses M-Pesa, with a waiting screen while the payment is
 //          confirmed), download the receipt and add the rental to a calendar once paid,
-//          message the owner, confirm that the car was received, report a problem while
-//          the rental is under way or after it, cancel, or (after the return) rate the
-//          rental. The renter's money is held until they confirm.
+//          message the owner, see the condition photos, confirm that the car was
+//          received, extend the rental while the renter has the car, report a problem
+//          while the rental is under way or after it, cancel, or (after the return) rate
+//          the rental. The renter's money is held until they confirm.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -246,10 +247,26 @@ export default async function BookingPage({
             </p>
           ) : null}
 
+          {isRenter && booking.status === 'in_progress' ? (
+            <p>
+              <Link href={`/bookings/${booking.id}/extend`} className="btn btn-primary">
+                Extend this rental
+              </Link>
+            </p>
+          ) : null}
+
           {canMessage ? (
             <p>
               <Link href={`/bookings/${booking.id}/messages`} className="btn btn-ghost">
                 Message the owner
+              </Link>
+            </p>
+          ) : null}
+
+          {canMessage ? (
+            <p>
+              <Link href={`/bookings/${booking.id}/photos`} className="btn btn-ghost">
+                Condition photos
               </Link>
             </p>
           ) : null}

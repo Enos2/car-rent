@@ -7,13 +7,15 @@
 //          a failed one tells the renter; a wrong amount is flagged for a person to
 //          check; and a payment that arrives too late (the booking expired, was
 //          cancelled, was taken by someone else or was already paid) is refunded in
-//          full. Every money movement is written to the ledger.
+//          full. A payment that belongs to a rental extension is handed to the extension
+//          code. Every money movement is written to the ledger.
 
 import type pg from 'pg';
 import { recordAudit } from '../audit/audit.js';
 import type { AuditEntry } from '../audit/audit.js';
 import { config } from '../config.js';
 import { pool } from '../db.js';
+import { settleExtensionPayment } from '../extensions/service.js';
 import { notifyMany } from '../notifications/service.js';
 import type { NotificationInput } from '../notifications/service.js';
 import { postLedgerTransaction } from './ledger.js';
@@ -70,10 +72,11 @@ const LOCKED_BOOKING = `
   FOR UPDATE OF b
 `;
 
+// The latest payment attempt for a booking's own payment (not for an extension).
 export async function getLatestAttempt(bookingId: string): Promise<PaymentAttempt | null> {
   const result = await pool.query<PaymentAttempt>(
     `SELECT ${ATTEMPT_COLUMNS} FROM payment_attempts
-     WHERE booking_id = $1 ORDER BY created_at DESC LIMIT 1`,
+     WHERE booking_id = $1 AND extension_id IS NULL ORDER BY created_at DESC LIMIT 1`,
     [bookingId],
   );
   return result.rows[0] ?? null;
@@ -119,6 +122,7 @@ export async function startAsyncPayment(args: {
     const existing = await client.query<PaymentAttempt>(
       `SELECT ${ATTEMPT_COLUMNS} FROM payment_attempts
        WHERE booking_id = $1 AND status = 'pending' AND provider_reference IS NOT NULL
+         AND extension_id IS NULL
          AND created_at > now() - make_interval(mins => $2::int)
        ORDER BY created_at DESC LIMIT 1`,
       [booking.id, config.paymentPendingMinutes],
@@ -217,6 +221,16 @@ export async function settlePayment(
   provider: PaymentProvider,
   event: WebhookEvent,
 ): Promise<SettleResult> {
+  // A payment for a rental extension is settled by the extension code.
+  const probe = await pool.query<{ extensionId: string | null }>(
+    `SELECT extension_id AS "extensionId" FROM payment_attempts
+     WHERE provider = $1 AND provider_reference = $2`,
+    [provider.name, event.reference],
+  );
+  if (probe.rows[0]?.extensionId) {
+    return settleExtensionPayment(provider, event);
+  }
+
   const client = await pool.connect();
   const notes: NotificationInput[] = [];
   const audits: AuditEntry[] = [];
