@@ -1,11 +1,12 @@
 // Project: Via Nostra
 // File: backend/src/receipts/data.ts
 // Purpose: Works out what goes on a receipt. A renter's payment receipt (what they paid:
-//          the rental, any discount code, and the refundable deposit, and how) exists
-//          once a booking is paid. An owner's earnings statement (the rental at the
-//          owner's own price, Via Nostra's full commission and what the owner earned)
-//          exists once the renter confirmed receiving the car; a discount never changes
-//          it, because Via Nostra pays for discounts. Each gets a permanent sequential
+//          the rental at the owner's price, any long-rental discount, any discount code,
+//          and the refundable deposit, and how) exists once a booking is paid. An owner's
+//          earnings statement (the rental at the owner's price, any long-rental discount
+//          the owner offered, Via Nostra's full commission and what the owner earned)
+//          exists once the renter confirmed receiving the car; a discount code never
+//          changes it, because Via Nostra pays for those. Each gets a permanent sequential
 //          number the first time it is asked for.
 
 import { getBookingItem, listPayments } from '../bookings/repository.js';
@@ -85,7 +86,10 @@ export async function getReceipt(
 
   const hub = await pool.query<{ address: string }>(`SELECT address FROM hubs WHERE id = $1`, [booking.hubId]);
   const days = `${booking.days} ${booking.days === 1 ? 'day' : 'days'}`;
-  const discount = booking.discountMinor;
+  const codeDiscount = booking.discountMinor;
+  const longStay = booking.longStayDiscountMinor;
+  // The rental at the owner's own price, before any discount.
+  const grossMinor = booking.subtotalMinor + codeDiscount + longStay;
   const common = {
     number: `VN-${row.number.padStart(6, '0')}`,
     issuedAt: row.issuedAt,
@@ -102,18 +106,20 @@ export async function getReceipt(
       hubCity: booking.hubCity,
     },
   };
+  const longStayLabel = `Long-rental discount${grossMinor > 0 ? ` (${Math.round((longStay / grossMinor) * 100)}%)` : ''}`;
 
   if (kind === 'owner_statement') {
-    // The owner sees their own price and the full commission: a discount is Via Nostra's
-    // cost and never changes what the owner earns.
+    // The owner sees their own price and the full commission: a discount code is Via Nostra's
+    // cost and never changes what the owner earns. A long-rental discount is the owner's own.
     const deduction = booking.depositDeductionMinor;
-    const lines = [
-      { label: `Rental income, ${days}`, amountMinor: booking.subtotalMinor + discount },
-      {
-        label: `Via Nostra commission (${booking.commissionBps / 100}%)`,
-        amountMinor: -(booking.commissionMinor + discount),
-      },
-    ];
+    const lines = [{ label: `Rental income, ${days}`, amountMinor: grossMinor }];
+    if (longStay > 0) {
+      lines.push({ label: longStayLabel, amountMinor: -longStay });
+    }
+    lines.push({
+      label: `Via Nostra commission (${booking.commissionBps / 100}%)`,
+      amountMinor: -(booking.commissionMinor + codeDiscount),
+    });
     if (deduction > 0) {
       lines.push({ label: 'Damage deduction paid to you', amountMinor: deduction });
     }
@@ -150,11 +156,14 @@ export async function getReceipt(
     code = charge?.providerReference ?? null;
   }
 
-  const lines = [{ label: `Rental, ${days}`, amountMinor: booking.subtotalMinor + discount }];
-  if (discount > 0) {
+  const lines = [{ label: `Rental, ${days}`, amountMinor: grossMinor }];
+  if (longStay > 0) {
+    lines.push({ label: longStayLabel, amountMinor: -longStay });
+  }
+  if (codeDiscount > 0) {
     lines.push({
       label: `Discount${booking.promoCode ? ` (${booking.promoCode})` : ''}`,
-      amountMinor: -discount,
+      amountMinor: -codeDiscount,
     });
   }
   lines.push({ label: 'Refundable deposit', amountMinor: booking.depositMinor });

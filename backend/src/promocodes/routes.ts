@@ -1,19 +1,20 @@
 // Project: Via Nostra
 // File: backend/src/promocodes/routes.ts
 // Purpose: The web addresses for discount codes: a renter checks a code against a rental
-//          and sees what it saves before booking, and finance staff create codes, list
-//          them with how often each was used, and switch them on or off. A percentage
-//          code can never be larger than the smallest commission rate. Every change is
-//          audited.
+//          and sees what it saves before booking (on top of the car's long-rental discount),
+//          and finance staff create codes, list them with how often each was used, and
+//          switch them on or off. A percentage code can never be larger than the smallest
+//          commission rate. Every change is audited.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { recordAudit } from '../audit/audit.js';
 import { currentAccount, requirePermission, requireUser } from '../auth/guards.js';
-import { calculatePrice, daysBetween } from '../bookings/rules.js';
+import { daysBetween } from '../bookings/rules.js';
 import { config } from '../config.js';
 import { pool } from '../db.js';
 import { idParamSchema, paginationSchema, sendError, sendValidationError } from '../http.js';
+import { priceRental } from '../pricing/tiers.js';
 import { evaluatePromo } from './evaluate.js';
 
 // A discount comes out of the commission, so no percentage may exceed the smaller rate.
@@ -107,9 +108,13 @@ export async function promoCodeRoutes(app: FastifyInstance): Promise<void> {
         currency: string;
         dailyPriceMinor: number;
         depositMinor: number;
+        weeklyPercent: number;
+        monthlyPercent: number;
         accountType: string;
       }>(
         `SELECT c.currency, c.daily_price_minor AS "dailyPriceMinor", c.deposit_minor AS "depositMinor",
+                c.weekly_discount_percent::int AS "weeklyPercent",
+                c.monthly_discount_percent::int AS "monthlyPercent",
                 u.account_type AS "accountType"
          FROM cars c JOIN users u ON u.id = c.owner_id
          WHERE c.id = $1 AND c.status = 'live'`,
@@ -121,11 +126,12 @@ export async function promoCodeRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const days = daysBetween(body.data.startDate, body.data.endDate);
-      const price = calculatePrice({
+      const price = priceRental({
         dailyPriceMinor: car.dailyPriceMinor,
         days,
         depositMinor: car.depositMinor,
         commissionBps: car.accountType === 'company' ? config.commissionBpsCompany : config.commissionBpsIndividual,
+        tiers: { weeklyPercent: car.weeklyPercent, monthlyPercent: car.monthlyPercent },
       });
       const result = await evaluatePromo((sql, params) => pool.query(sql, params), {
         code: body.data.code,

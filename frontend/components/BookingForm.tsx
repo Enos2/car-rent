@@ -3,9 +3,10 @@
 // Purpose: The booking box on a car's page: a calendar that shows which days are free and
 //          lets the renter tap the pick-up and return days (the dates can still be typed,
 //          and are already filled in when the renter came from a search by dates), a
-//          discount code, the price (rental plus refundable deposit) and the button that
-//          creates the booking. The discount is worked out when the booking is created and
-//          shown on the booking and its receipt.
+//          discount code, the price (the rental with the car's long-rental discount, and
+//          the refundable deposit) and the button that creates the booking. The discount
+//          code is worked out when the booking is created and shown on the booking and its
+//          receipt.
 
 'use client';
 
@@ -13,6 +14,7 @@ import { useActionState, useState } from 'react';
 import { createBookingAction } from '@/app/booking-actions';
 import AvailabilityCalendar from '@/components/AvailabilityCalendar';
 import { daysBetween, formatMoney } from '@/lib/format';
+import { rentalPrice } from '@/lib/pricing';
 import type { DateRange } from '@/lib/calendar';
 
 type Props = {
@@ -24,6 +26,8 @@ type Props = {
   maxDays: number;
   today: string;
   blocked: DateRange[];
+  weeklyPercent: number;
+  monthlyPercent: number;
   initialStart?: string;
   initialEnd?: string;
 };
@@ -36,7 +40,10 @@ export default function BookingForm(props: Props) {
 
   const days = start && end ? daysBetween(start, end) : 0;
   const validDays = days >= props.minDays && days <= props.maxDays;
-  const subtotal = props.dailyPriceMinor * Math.max(days, 0);
+  const price = rentalPrice(props.dailyPriceMinor, Math.max(days, 0), {
+    weeklyPercent: props.weeklyPercent,
+    monthlyPercent: props.monthlyPercent,
+  });
 
   return (
     <form action={formAction}>
@@ -108,15 +115,21 @@ export default function BookingForm(props: Props) {
               {formatMoney(props.dailyPriceMinor, props.currency)} x {days}{' '}
               {days === 1 ? 'day' : 'days'}
             </span>
-            <span>{formatMoney(subtotal, props.currency)}</span>
+            <span>{formatMoney(price.grossMinor, props.currency)}</span>
           </div>
+          {price.discountMinor > 0 ? (
+            <div>
+              <span>Long-rental discount ({price.percent}%)</span>
+              <span>-{formatMoney(price.discountMinor, props.currency)}</span>
+            </div>
+          ) : null}
           <div>
             <span>Refundable deposit</span>
             <span>{formatMoney(props.depositMinor, props.currency)}</span>
           </div>
           <div>
-            <strong>Total to pay{promo ? ' (before your discount)' : ''}</strong>
-            <strong>{formatMoney(subtotal + props.depositMinor, props.currency)}</strong>
+            <strong>Total to pay{promo ? ' (before your discount code)' : ''}</strong>
+            <strong>{formatMoney(price.subtotalMinor + props.depositMinor, props.currency)}</strong>
           </div>
           {!validDays ? (
             <p className="field-error">

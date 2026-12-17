@@ -2,8 +2,8 @@
 // File: frontend/app/owner/page.tsx
 // Purpose: The owner dashboard: balance, live cars and latest bookings at a glance, ways
 //          into the insights and the price guide, and the list of the owner's cars with their
-//          status, a link to manage each one and (for cars that can be booked) links to its
-//          calendar for blocking dates and to its insurance page.
+//          status, a link to manage each one, to set its long-rental discounts and (for cars
+//          that can be booked) links to its calendar for blocking dates and to its insurance.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -85,8 +85,8 @@ export default async function OwnerPage({
       {liveCount > 0 ? (
         <div className="callout">
           Want more bookings? <Link href="/owner/promotions">Promote a live car in the home feed</Link>, check{' '}
-          <Link href="/owner/price-guide">what similar cars charge</Link>, or see how your cars are doing in{' '}
-          <Link href="/owner/insights">Insights</Link>.
+          <Link href="/owner/price-guide">what similar cars charge</Link>, offer a <strong>long-rental discount</strong>{' '}
+          from a car&apos;s Pricing button, or see how your cars are doing in <Link href="/owner/insights">Insights</Link>.
         </div>
       ) : null}
 
@@ -151,6 +151,9 @@ export default async function OwnerPage({
                   <td className="num">
                     <Link href={`/owner/cars/${car.id}`} className="btn btn-ghost btn-small">
                       Manage
+                    </Link>{' '}
+                    <Link href={`/owner/cars/${car.id}/pricing`} className="btn btn-ghost btn-small">
+                      Pricing
                     </Link>{' '}
                     {car.status === 'live' || car.status === 'paused' ? (
                       <>

@@ -1,12 +1,13 @@
 // Project: Via Nostra
 // File: mobile/src/screens/ManageCarScreen.tsx
-// Purpose: Managing one car: its status and what is still missing, the three documents
-//          (logbook, registration, insurance with its expiry date), the photos (add and
-//          delete), choosing the hub and sending the car for review, and, once the car
-//          can be booked, its insurance (how many days are left, and uploading a renewed
-//          policy for a hub manager to check) and blocking and unblocking dates, and
-//          pausing, resuming or removing it. What can be changed at each stage is decided
-//          by the API; this screen only shows the buttons that fit.
+// Purpose: Managing one car: its status and what is still missing, its long-rental discounts
+//          (a percentage off for 7 days or more and a larger one for 28 days or more), the
+//          three documents (logbook, registration, insurance with its expiry date), the
+//          photos (add and delete), choosing the hub and sending the car for review, and,
+//          once the car can be booked, its insurance (how many days are left, and uploading
+//          a renewed policy for a hub manager to check) and blocking and unblocking dates,
+//          and pausing, resuming or removing it. What can be changed at each stage is
+//          decided by the API; this screen only shows the buttons that fit.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -17,6 +18,7 @@ import { Chip } from '../chips';
 import { DATE_PATTERN, formatDate, formatMoney } from '../format';
 import { useNav } from '../nav';
 import { pickDocument, pickPhoto } from '../pick';
+import { rentalPrice } from '../pricing';
 import { colors } from '../theme';
 import type { CarDocument, Hub, OwnerCarDetail } from '../types';
 import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '../ui';
@@ -53,6 +55,8 @@ export default function ManageCarScreen({ id }: { id: string }) {
   const [blockStart, setBlockStart] = useState('');
   const [blockEnd, setBlockEnd] = useState('');
   const [blockNote, setBlockNote] = useState('');
+  const [weekly, setWeekly] = useState('0');
+  const [monthly, setMonthly] = useState('0');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -60,11 +64,12 @@ export default function ManageCarScreen({ id }: { id: string }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
 
   const load = useCallback(async () => {
-    const [car, hubList, blockList, insurance] = await Promise.all([
+    const [car, hubList, blockList, insurance, longStay] = await Promise.all([
       request<OwnerCarDetail>(`/cars/mine/${encodeURIComponent(id)}`),
       request<{ items: Hub[] }>('/hubs', { auth: false }),
       request<{ items: Block[] }>(`/cars/${encodeURIComponent(id)}/blocks`),
       request<InsuranceInfo>(`/cars/${encodeURIComponent(id)}/insurance`),
+      request<{ weeklyPercent: number; monthlyPercent: number }>(`/cars/${encodeURIComponent(id)}/long-stay`, { auth: false }),
     ]);
     if (!car.ok) {
       setError(describeError(car.error));
@@ -81,6 +86,10 @@ export default function ManageCarScreen({ id }: { id: string }) {
     }
     if (insurance.ok) {
       setInsuranceInfo(insurance.data);
+    }
+    if (longStay.ok) {
+      setWeekly(String(longStay.data.weeklyPercent));
+      setMonthly(String(longStay.data.monthlyPercent));
     }
   }, [id]);
 
@@ -169,6 +178,22 @@ export default function ManageCarScreen({ id }: { id: string }) {
     }
   }
 
+  async function saveLongStay() {
+    if (!/^\d{1,2}$/.test(weekly.trim()) || !/^\d{1,2}$/.test(monthly.trim())) {
+      setTone('error');
+      setMessage('Write each discount as a whole number from 0 to 50.');
+      return;
+    }
+    await run(
+      () =>
+        request(`/cars/${encodeURIComponent(id)}/long-stay`, {
+          method: 'PUT',
+          body: { weeklyPercent: Number(weekly), monthlyPercent: Number(monthly) },
+        }),
+      'Saved. The new discounts apply to bookings made from now on.',
+    );
+  }
+
   if (error && !data) {
     return <View style={{ padding: 16 }}><Message text={error} tone="error" /></View>;
   }
@@ -183,6 +208,10 @@ export default function ManageCarScreen({ id }: { id: string }) {
   const canEditDocuments = DOCUMENT_STATUSES.includes(car.status);
   const canEditPhotos = PHOTO_STATUSES.includes(car.status);
   const policy = insuranceInfo?.insurance ?? null;
+  const exampleWeek = rentalPrice(car.dailyPriceMinor, 7, {
+    weeklyPercent: /^\d{1,2}$/.test(weekly) ? Number(weekly) : 0,
+    monthlyPercent: /^\d{1,2}$/.test(monthly) ? Number(monthly) : 0,
+  });
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
@@ -204,6 +233,20 @@ export default function ManageCarScreen({ id }: { id: string }) {
         <Message text="Approved. Bring the car to the hub you chose. It goes live after the hub inspection." tone="ok" />
       ) : null}
       {car.status === 'suspended' ? <Message text="This car was suspended by our team. Contact support." tone="error" /> : null}
+
+      <Text style={{ fontSize: 18, fontWeight: '800', color: colors.text, marginVertical: 8 }}>Long-rental discounts</Text>
+      <Card>
+        <Muted>Offer renters a lower price for longer rentals. The discount comes off your price. Bookings that already exist keep their price.</Muted>
+        <View style={{ height: 8 }} />
+        <Input label="Off for 7 days or more (%)" value={weekly} onChangeText={setWeekly} keyboardType="number-pad" maxLength={2} />
+        <Input label="Off for 28 days or more (%)" value={monthly} onChangeText={setMonthly} keyboardType="number-pad" maxLength={2} />
+        <Muted>
+          7 days would cost {formatMoney(exampleWeek.subtotalMinor, car.currency)}
+          {exampleWeek.discountMinor > 0 ? ` instead of ${formatMoney(exampleWeek.grossMinor, car.currency)}` : ''}. The most you can offer is 50%, and the discount for 28 days cannot be smaller.
+        </Muted>
+        <View style={{ height: 8 }} />
+        <Button title="Save the discounts" loading={busy} onPress={() => void saveLongStay()} />
+      </Card>
 
       {BLOCK_STATUSES.includes(car.status) && insuranceInfo ? (
         <>

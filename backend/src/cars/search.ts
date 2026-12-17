@@ -3,11 +3,13 @@
 // Purpose: The public search of live cars, including search by pick-up and return
 //          dates: only cars that are free on those dates (no clashing booking and no
 //          dates blocked by the owner) and that allow that many days are returned, each
-//          with the price for the whole period. Only cars from verified owners that
-//          passed the hub inspection appear.
+//          with the price for the whole period (with the car's long-rental discount when
+//          the rental is long enough, and the percentage that was applied). Only cars from
+//          verified owners that passed the hub inspection appear.
 
 import { daysBetween } from '../bookings/rules.js';
 import { pool } from '../db.js';
+import { tierPercent } from '../pricing/tiers.js';
 import type { AccountType } from '../users/repository.js';
 import type { CarListing, SearchFilters } from './repository.js';
 
@@ -20,7 +22,13 @@ export type SearchPricing = {
   totalMinor: number;
 };
 
-export type SearchedCar = CarListing & { pricing?: SearchPricing };
+export type SearchedCar = CarListing & {
+  pricing?: SearchPricing;
+  // The car's long-rental discounts, and the one that applies to the dates searched.
+  weeklyDiscountPercent: number;
+  monthlyDiscountPercent: number;
+  longStayPercent?: number;
+};
 
 type ListingRow = Omit<CarListing, 'hub' | 'owner'> & {
   hubId: string;
@@ -29,6 +37,8 @@ type ListingRow = Omit<CarListing, 'hub' | 'owner'> & {
   hubCountryCode: string;
   ownerDisplayName: string;
   ownerAccountType: AccountType;
+  weeklyDiscountPercent: number;
+  monthlyDiscountPercent: number;
 };
 
 const LISTING_COLUMNS = `
@@ -37,6 +47,8 @@ const LISTING_COLUMNS = `
   c.daily_price_minor AS "dailyPriceMinor", c.deposit_minor AS "depositMinor",
   c.min_rental_days AS "minRentalDays", c.max_rental_days AS "maxRentalDays",
   c.live_at AS "liveAt",
+  c.weekly_discount_percent::int AS "weeklyDiscountPercent",
+  c.monthly_discount_percent::int AS "monthlyDiscountPercent",
   h.id AS "hubId", h.name AS "hubName", h.city AS "hubCity", h.country_code AS "hubCountryCode",
   COALESCE(u.company_name, split_part(u.full_name, ' ', 1)) AS "ownerDisplayName",
   u.account_type AS "ownerAccountType",
@@ -67,7 +79,17 @@ function escapeLike(value: string): string {
 }
 
 function toListing(row: ListingRow): CarListing {
-  const { hubId, hubName, hubCity, hubCountryCode, ownerDisplayName, ownerAccountType, ...car } = row;
+  const {
+    hubId,
+    hubName,
+    hubCity,
+    hubCountryCode,
+    ownerDisplayName,
+    ownerAccountType,
+    weeklyDiscountPercent: _weekly,
+    monthlyDiscountPercent: _monthly,
+    ...car
+  } = row;
   return {
     ...car,
     hub: { id: hubId, name: hubName, city: hubCity, countryCode: hubCountryCode },
@@ -155,12 +177,22 @@ export async function searchCars(
 
   const items: SearchedCar[] = rows.rows.map((row) => {
     const car = toListing(row);
-    if (days === null) {
-      return car;
-    }
-    const subtotalMinor = car.dailyPriceMinor * days;
-    return {
+    const tiers = { weeklyPercent: row.weeklyDiscountPercent, monthlyPercent: row.monthlyDiscountPercent };
+    const base = {
       ...car,
+      weeklyDiscountPercent: row.weeklyDiscountPercent,
+      monthlyDiscountPercent: row.monthlyDiscountPercent,
+    };
+    if (days === null) {
+      return base;
+    }
+    // The same price as a booking would get: the discount for a long rental, in whole units.
+    const percent = tierPercent(days, tiers);
+    const grossMinor = car.dailyPriceMinor * days;
+    const subtotalMinor = grossMinor - Math.floor((grossMinor * percent) / 10_000) * 100;
+    return {
+      ...base,
+      ...(percent > 0 ? { longStayPercent: percent } : {}),
       pricing: {
         days,
         subtotalMinor,

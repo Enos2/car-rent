@@ -43,6 +43,7 @@ import { todayRoutes } from './operations/routes.js';
 import { paymentRoutes } from './payments/routes.js';
 import { payoutRoutes } from './payouts/routes.js';
 import { postRoutes } from './posts/routes.js';
+import { pricingRoutes } from './pricing/routes.js';
 import { promoCodeRoutes } from './promocodes/routes.js';
 import { promotionRoutes } from './promotions/routes.js';
 import { pushRoutes } from './push/routes.js';
@@ -149,6 +150,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(ownerCarRoutes, { prefix: '/api/v1' });
   await app.register(carBlockRoutes, { prefix: '/api/v1' });
   await app.register(insuranceRoutes, { prefix: '/api/v1' });
+  await app.register(pricingRoutes, { prefix: '/api/v1' });
   await app.register(insightRoutes, { prefix: '/api/v1' });
   await app.register(publicCarRoutes, { prefix: '/api/v1' });
   await app.register(favouriteRoutes, { prefix: '/api/v1' });

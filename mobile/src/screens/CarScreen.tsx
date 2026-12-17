@@ -1,11 +1,12 @@
 // Project: Via Nostra
 // File: mobile/src/screens/CarScreen.tsx
-// Purpose: One car: its photos, facts, average rating and description, a Save button, a
-//          booking box with a calendar that shows the booked days and lets the person tap
-//          the pick-up and return days (the dates can still be typed), the price, and a
-//          discount code that can be checked before booking (it shows what it saves), the
-//          dates when it is already booked, and the latest reviews. Booking starts a held
-//          reservation and opens the booking screen, where the person pays.
+// Purpose: One car: its photos, facts, average rating and description, a Save button, any
+//          long-rental discounts the owner offers, a booking box with a calendar that shows
+//          the booked days and lets the person tap the pick-up and return days (the dates
+//          can still be typed), the price, and a discount code that can be checked before
+//          booking (it shows what it saves), the dates when it is already booked, and the
+//          latest reviews. Booking starts a held reservation and opens the booking screen,
+//          where the person pays.
 
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -14,6 +15,7 @@ import { API_URL } from '../config';
 import { DATE_PATTERN, daysBetween, formatDate, formatMoney } from '../format';
 import MonthCalendar from '../MonthCalendar';
 import { useNav } from '../nav';
+import { rentalPrice } from '../pricing';
 import { Stars } from '../stars';
 import { colors } from '../theme';
 import type { CarDetail } from '../types';
@@ -36,6 +38,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   const [detail, setDetail] = useState<CarDetail | null>(null);
   const [blocked, setBlocked] = useState<Blocked[]>([]);
   const [reviews, setReviews] = useState<ReviewData | null>(null);
+  const [tiers, setTiers] = useState({ weeklyPercent: 0, monthlyPercent: 0 });
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [start, setStart] = useState(initialStart ?? '');
@@ -49,11 +52,12 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [car, availability, reviewList, favourite] = await Promise.all([
+      const [car, availability, reviewList, favourite, longStay] = await Promise.all([
         request<CarDetail>(`/cars/${encodeURIComponent(id)}`, { auth: false }),
         request<{ blocked: Blocked[] }>(`/cars/${encodeURIComponent(id)}/availability`, { auth: false }),
         request<ReviewData>(`/cars/${encodeURIComponent(id)}/reviews?limit=10`, { auth: false }),
         request<{ favourited: boolean }>(`/cars/${encodeURIComponent(id)}/favourite`),
+        request<{ weeklyPercent: number; monthlyPercent: number }>(`/cars/${encodeURIComponent(id)}/long-stay`, { auth: false }),
       ]);
       if (!alive) {
         return;
@@ -71,6 +75,9 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
       }
       if (favourite.ok) {
         setSaved(favourite.data.favourited);
+      }
+      if (longStay.ok) {
+        setTiers(longStay.data);
       }
     })();
     return () => {
@@ -90,7 +97,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   const days = validDates ? daysBetween(start, end) : 0;
   const lengthOk = days >= car.minRentalDays && days <= car.maxRentalDays;
   const clash = validDates && blocked.some((range) => range.startDate < end && start < range.endDate);
-  const subtotal = car.dailyPriceMinor * days;
+  const price = rentalPrice(car.dailyPriceMinor, days, tiers);
   const summary = reviews?.summary;
   const typedCode = code.trim().toUpperCase();
 
@@ -175,6 +182,12 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
           {formatMoney(car.dailyPriceMinor, car.currency)} <Text style={{ fontSize: 14, fontWeight: '400' }}>/ day</Text>
         </Text>
         <Muted>Refundable deposit {formatMoney(car.depositMinor, car.currency)}</Muted>
+        {tiers.weeklyPercent > 0 || tiers.monthlyPercent > 0 ? (
+          <Message
+            text={`${tiers.weeklyPercent > 0 ? `Save ${tiers.weeklyPercent}% for 7 days or more. ` : ''}${tiers.monthlyPercent > tiers.weeklyPercent ? `Save ${tiers.monthlyPercent}% for 28 days or more.` : ''}`}
+            tone="ok"
+          />
+        ) : null}
         <View style={{ height: 12 }} />
 
         <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 4 }}>Pick your dates</Text>
@@ -243,7 +256,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
         ) : null}
         {validDates && lengthOk && !clash && codeCheck?.valid !== true ? (
           <Message
-            text={`${days} ${days === 1 ? 'day' : 'days'}: ${formatMoney(subtotal, car.currency)} + deposit ${formatMoney(car.depositMinor, car.currency)} = ${formatMoney(subtotal + car.depositMinor, car.currency)}`}
+            text={`${days} ${days === 1 ? 'day' : 'days'}: ${formatMoney(price.grossMinor, car.currency)}${price.discountMinor > 0 ? ` - ${price.percent}% long-rental discount ${formatMoney(price.discountMinor, car.currency)}` : ''} + deposit ${formatMoney(car.depositMinor, car.currency)} = ${formatMoney(price.subtotalMinor + car.depositMinor, car.currency)}`}
             tone="ok"
           />
         ) : null}
