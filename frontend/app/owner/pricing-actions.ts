@@ -1,7 +1,8 @@
 // Project: Via Nostra
 // File: frontend/app/owner/pricing-actions.ts
-// Purpose: The server-side logic behind the owner's long-rental discount form: it sends the
-//          two percentages for a car to the API.
+// Purpose: The server-side logic behind the owner's pricing forms: save the long-rental
+//          discounts of a car (the two percentages), and save its weekend price (a percentage
+//          more or less for Saturdays and Sundays).
 
 'use server';
 
@@ -18,6 +19,17 @@ export async function saveLongStayAction(formData: FormData): Promise<void> {
     },
     back: `/owner/cars/${carId}/pricing`,
     notice: 'Saved. The new discounts apply to bookings made from now on.',
+  });
+}
+
+export async function saveWeekendAction(formData: FormData): Promise<void> {
+  const carId = encodeURIComponent(field(formData, 'carId'));
+  await runApiAction({
+    path: `/cars/${carId}/weekend`,
+    method: 'PUT',
+    body: { weekendPercent: Number(field(formData, 'weekendPercent') || '0') },
+    back: `/owner/cars/${carId}/pricing`,
+    notice: 'Saved. The new weekend price applies to bookings made from now on.',
   });
 }
 

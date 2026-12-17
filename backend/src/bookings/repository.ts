@@ -1,12 +1,12 @@
 // Project: Via Nostra
 // File: backend/src/bookings/repository.ts
 // Purpose: All database work for bookings: creating a booking without double-booking
-//          a car or booking over dates the owner blocked (with the car's long-rental
-//          discount, and a discount code that Via Nostra pays for out of its commission,
-//          so the owner's share does not change because of the code), listing, and every
-//          step of its life (pay, hand over, confirm receipt, return, cancel). Each step
-//          that moves money also writes to the ledger in the same database transaction, so
-//          the two never disagree.
+//          a car or booking over dates the owner blocked (priced day by day with the car's
+//          weekend price and long-rental discount, and with a discount code that Via Nostra
+//          pays for out of its commission, so the owner's share does not change because of
+//          the code), listing, and every step of its life (pay, hand over, confirm receipt,
+//          return, cancel). Each step that moves money also writes to the ledger in the same
+//          database transaction, so the two never disagree.
 
 import type pg from 'pg';
 import { pool } from '../db.js';
@@ -260,6 +260,7 @@ async function tryCreate(client: pg.PoolClient, input: CreateInput, days: number
     maxRentalDays: number;
     weeklyPercent: number;
     monthlyPercent: number;
+    weekendPercent: number;
     ownerAccountType: AccountType;
     available: boolean;
   }>(
@@ -268,6 +269,7 @@ async function tryCreate(client: pg.PoolClient, input: CreateInput, days: number
             c.min_rental_days AS "minRentalDays", c.max_rental_days AS "maxRentalDays",
             c.weekly_discount_percent::int AS "weeklyPercent",
             c.monthly_discount_percent::int AS "monthlyPercent",
+            c.weekend_adjust_percent::int AS "weekendPercent",
             u.account_type AS "ownerAccountType",
             (c.status = 'live' AND h.is_active AND u.is_active
              AND u.verification_status = 'verified') AS available
@@ -295,13 +297,15 @@ async function tryCreate(client: pg.PoolClient, input: CreateInput, days: number
   }
 
   const commissionBps = input.commissionBps(car.ownerAccountType);
-  // The price, with the car's long-rental discount if the rental is long enough.
+  // The price: each day by its own date (weekend or not), then the car's long-rental discount.
   const price = priceRental({
     dailyPriceMinor: car.dailyPriceMinor,
     days,
     depositMinor: car.depositMinor,
     commissionBps,
     tiers: { weeklyPercent: car.weeklyPercent, monthlyPercent: car.monthlyPercent },
+    startDate: input.startDate,
+    weekendPercent: car.weekendPercent,
   });
   if (price.totalMinor > MAX_AMOUNT_MINOR) {
     return { ok: false, reason: 'too_large' };

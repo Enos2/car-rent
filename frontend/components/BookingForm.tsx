@@ -3,10 +3,10 @@
 // Purpose: The booking box on a car's page: a calendar that shows which days are free and
 //          lets the renter tap the pick-up and return days (the dates can still be typed,
 //          and are already filled in when the renter came from a search by dates), a
-//          discount code, the price (the rental with the car's long-rental discount, and
-//          the refundable deposit) and the button that creates the booking. The discount
-//          code is worked out when the booking is created and shown on the booking and its
-//          receipt.
+//          discount code, the price (weekdays and weekend days priced by their own dates,
+//          the car's long-rental discount, and the refundable deposit) and the button that
+//          creates the booking. The discount code is worked out when the booking is created
+//          and shown on the booking and its receipt.
 
 'use client';
 
@@ -28,6 +28,7 @@ type Props = {
   blocked: DateRange[];
   weeklyPercent: number;
   monthlyPercent: number;
+  weekendPercent: number;
   initialStart?: string;
   initialEnd?: string;
 };
@@ -40,10 +41,13 @@ export default function BookingForm(props: Props) {
 
   const days = start && end ? daysBetween(start, end) : 0;
   const validDays = days >= props.minDays && days <= props.maxDays;
-  const price = rentalPrice(props.dailyPriceMinor, Math.max(days, 0), {
-    weeklyPercent: props.weeklyPercent,
-    monthlyPercent: props.monthlyPercent,
-  });
+  const price = rentalPrice(
+    props.dailyPriceMinor,
+    Math.max(days, 0),
+    { weeklyPercent: props.weeklyPercent, monthlyPercent: props.monthlyPercent },
+    start || undefined,
+    props.weekendPercent,
+  );
 
   return (
     <form action={formAction}>
@@ -110,13 +114,32 @@ export default function BookingForm(props: Props) {
 
       {days >= 1 ? (
         <div className="estimate">
-          <div>
-            <span>
-              {formatMoney(props.dailyPriceMinor, props.currency)} x {days}{' '}
-              {days === 1 ? 'day' : 'days'}
-            </span>
-            <span>{formatMoney(price.grossMinor, props.currency)}</span>
-          </div>
+          {price.weekendDays > 0 ? (
+            <>
+              {price.weekdays > 0 ? (
+                <div>
+                  <span>
+                    {formatMoney(props.dailyPriceMinor, props.currency)} x {price.weekdays} {price.weekdays === 1 ? 'weekday' : 'weekdays'}
+                  </span>
+                  <span>{formatMoney(props.dailyPriceMinor * price.weekdays, props.currency)}</span>
+                </div>
+              ) : null}
+              <div>
+                <span>
+                  {formatMoney(price.weekendDailyMinor, props.currency)} x {price.weekendDays} weekend{' '}
+                  {price.weekendDays === 1 ? 'day' : 'days'}
+                </span>
+                <span>{formatMoney(price.weekendDailyMinor * price.weekendDays, props.currency)}</span>
+              </div>
+            </>
+          ) : (
+            <div>
+              <span>
+                {formatMoney(props.dailyPriceMinor, props.currency)} x {days} {days === 1 ? 'day' : 'days'}
+              </span>
+              <span>{formatMoney(price.grossMinor, props.currency)}</span>
+            </div>
+          )}
           {price.discountMinor > 0 ? (
             <div>
               <span>Long-rental discount ({price.percent}%)</span>

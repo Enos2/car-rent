@@ -1,11 +1,11 @@
 // Project: Via Nostra
 // File: frontend/app/cars/[id]/page.tsx
 // Purpose: One car's page: photos, facts, description, the dates it is already booked, the
-//          reviews and rating, a Save button for logged-in people, a report link, any
-//          long-rental discounts the owner offers, and the booking box with an availability
-//          calendar. When the visitor came from a search by dates, it says whether the car is
-//          free on those dates and fills them in. Visitors who are not logged in are asked to
-//          log in or sign up to book.
+//          reviews and rating, a Save button for logged-in people, a report link, any weekend
+//          price and long-rental discounts the owner offers, and the booking box with an
+//          availability calendar. When the visitor came from a search by dates, it says
+//          whether the car is free on those dates and fills them in. Visitors who are not
+//          logged in are asked to log in or sign up to book.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -17,6 +17,7 @@ import Stars from '@/components/Stars';
 import { apiRequest } from '@/lib/api';
 import { daysBetween, firstParam, formatDate, formatMoney, todayIso } from '@/lib/format';
 import type { SearchParams } from '@/lib/format';
+import { weekendDailyMinor } from '@/lib/pricing';
 import { DATE_PATTERN } from '@/lib/search';
 import { getToken } from '@/lib/session';
 import type { CarReviewsResponse } from '@/lib/trust';
@@ -33,12 +34,13 @@ export default async function CarPage({
   const query = await searchParams;
   const encoded = encodeURIComponent(id);
   const token = await getToken();
-  const [carResult, availability, reviews, saved, tiersResult] = await Promise.all([
+  const [carResult, availability, reviews, saved, tiersResult, weekendResult] = await Promise.all([
     apiRequest<CarDetailResponse>(`/cars/${encoded}`),
     apiRequest<AvailabilityResponse>(`/cars/${encoded}/availability`),
     apiRequest<CarReviewsResponse>(`/cars/${encoded}/reviews?limit=10`),
     token ? apiRequest<{ favourited: boolean }>(`/cars/${encoded}/favourite`, { token }) : Promise.resolve(null),
     apiRequest<{ weeklyPercent: number; monthlyPercent: number }>(`/cars/${encoded}/long-stay`),
+    apiRequest<{ weekendPercent: number }>(`/cars/${encoded}/weekend`),
   ]);
 
   if (!carResult.ok) {
@@ -60,6 +62,7 @@ export default async function CarPage({
   const reviewItems = reviews.ok ? reviews.data.items : [];
   const isSaved = saved !== null && saved.ok ? saved.data.favourited : false;
   const tiers = tiersResult.ok ? tiersResult.data : { weeklyPercent: 0, monthlyPercent: 0 };
+  const weekendPercent = weekendResult.ok ? weekendResult.data.weekendPercent : 0;
 
   // The dates the visitor searched for, if they came from a search by dates.
   const startParam = firstParam(query.start);
@@ -158,6 +161,12 @@ export default async function CarPage({
           <p className="hint">
             Refundable deposit {formatMoney(car.depositMinor, car.currency)}
           </p>
+          {weekendPercent !== 0 ? (
+            <p className="hint">
+              Saturdays and Sundays are {formatMoney(weekendDailyMinor(car.dailyPriceMinor, weekendPercent), car.currency)} a day
+              ({weekendPercent > 0 ? `${weekendPercent}% more` : `${-weekendPercent}% less`}).
+            </p>
+          ) : null}
           {tiers.weeklyPercent > 0 || tiers.monthlyPercent > 0 ? (
             <p className="notice">
               {tiers.weeklyPercent > 0 ? `Save ${tiers.weeklyPercent}% when you rent for 7 days or more. ` : ''}
@@ -195,6 +204,7 @@ export default async function CarPage({
               blocked={blocked}
               weeklyPercent={tiers.weeklyPercent}
               monthlyPercent={tiers.monthlyPercent}
+              weekendPercent={weekendPercent}
               initialStart={hasPeriod ? startParam : undefined}
               initialEnd={hasPeriod ? endParam : undefined}
             />

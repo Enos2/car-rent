@@ -1,10 +1,10 @@
 // Project: Via Nostra
 // File: backend/src/promocodes/routes.ts
 // Purpose: The web addresses for discount codes: a renter checks a code against a rental
-//          and sees what it saves before booking (on top of the car's long-rental discount),
-//          and finance staff create codes, list them with how often each was used, and
-//          switch them on or off. A percentage code can never be larger than the smallest
-//          commission rate. Every change is audited.
+//          and sees what it saves before booking (on top of the car's weekend price and
+//          long-rental discount), and finance staff create codes, list them with how often
+//          each was used, and switch them on or off. A percentage code can never be larger
+//          than the smallest commission rate. Every change is audited.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -110,11 +110,13 @@ export async function promoCodeRoutes(app: FastifyInstance): Promise<void> {
         depositMinor: number;
         weeklyPercent: number;
         monthlyPercent: number;
+        weekendPercent: number;
         accountType: string;
       }>(
         `SELECT c.currency, c.daily_price_minor AS "dailyPriceMinor", c.deposit_minor AS "depositMinor",
                 c.weekly_discount_percent::int AS "weeklyPercent",
                 c.monthly_discount_percent::int AS "monthlyPercent",
+                c.weekend_adjust_percent::int AS "weekendPercent",
                 u.account_type AS "accountType"
          FROM cars c JOIN users u ON u.id = c.owner_id
          WHERE c.id = $1 AND c.status = 'live'`,
@@ -132,6 +134,8 @@ export async function promoCodeRoutes(app: FastifyInstance): Promise<void> {
         depositMinor: car.depositMinor,
         commissionBps: car.accountType === 'company' ? config.commissionBpsCompany : config.commissionBpsIndividual,
         tiers: { weeklyPercent: car.weeklyPercent, monthlyPercent: car.monthlyPercent },
+        startDate: body.data.startDate,
+        weekendPercent: car.weekendPercent,
       });
       const result = await evaluatePromo((sql, params) => pool.query(sql, params), {
         code: body.data.code,
