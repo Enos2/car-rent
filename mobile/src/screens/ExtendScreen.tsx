@@ -2,9 +2,11 @@
 // File: mobile/src/screens/ExtendScreen.tsx
 // Purpose: Extending a rental in the app: the renter types a new return date, sees the exact
 //          price of the extra days (or why that date cannot be used), then confirms and pays
-//          (with an M-Pesa phone number when the site uses M-Pesa). While a payment is
-//          waiting for the phone prompt the screen refreshes by itself, and earlier
-//          extensions are listed.
+//          (with an M-Pesa phone number when the site uses M-Pesa). When the rental is already
+//          overdue it says so, with what a late day costs, and explains that extending costs
+//          the normal daily price for those days instead of a late fee. While a payment is
+//          waiting for the phone prompt the screen refreshes by itself, and earlier extensions
+//          are listed.
 
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -30,6 +32,8 @@ type Extension = {
   testMode?: boolean;
 };
 
+type LateInfo = { lateDays: number; feePerDayMinor: number; accruedMinor: number; maxChargeMinor: number; currency: string };
+
 const STATUS: Record<Extension['status'], { text: string; tone: 'neutral' | 'ok' | 'warn' | 'bad' }> = {
   pending_payment: { text: 'Waiting for payment', tone: 'warn' },
   paid: { text: 'Extended', tone: 'ok' },
@@ -39,6 +43,7 @@ const STATUS: Record<Extension['status'], { text: string; tone: 'neutral' | 'ok'
 export default function ExtendScreen({ bookingId }: { bookingId: string }) {
   const [booking, setBooking] = useState<BookingDetail | null>(null);
   const [items, setItems] = useState<Extension[]>([]);
+  const [late, setLate] = useState<LateInfo | null>(null);
   const [error, setError] = useState('');
   const [newEnd, setNewEnd] = useState('');
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -50,9 +55,10 @@ export default function ExtendScreen({ bookingId }: { bookingId: string }) {
   const base = `/bookings/${encodeURIComponent(bookingId)}`;
 
   const load = useCallback(async () => {
-    const [detail, list] = await Promise.all([
+    const [detail, list, lateFee] = await Promise.all([
       request<BookingDetail>(base),
       request<{ items: Extension[] }>(`${base}/extensions`),
+      request<LateInfo>(`${base}/late-fee`),
     ]);
     if (!detail.ok) {
       setError(describeError(detail.error));
@@ -63,6 +69,7 @@ export default function ExtendScreen({ bookingId }: { bookingId: string }) {
     if (list.ok) {
       setItems(list.data.items);
     }
+    setLate(lateFee.ok && lateFee.data.lateDays > 0 ? lateFee.data : null);
   }, [base]);
 
   useEffect(() => {
@@ -138,6 +145,13 @@ export default function ExtendScreen({ bookingId }: { bookingId: string }) {
       </Muted>
       <View style={{ height: 12 }} />
       <Message text={message} tone={tone} />
+
+      {late ? (
+        <Message
+          text={`Your rental is ${late.lateDays} ${late.lateDays === 1 ? 'day' : 'days'} overdue. A late day costs ${formatMoney(late.feePerDayMinor, late.currency)}, ${formatMoney(late.accruedMinor, late.currency)} so far, and it is kept from your deposit when the car comes back. Return the car to the hub, or extend below: you then pay the normal daily price for these days instead of the late fee.`}
+          tone="error"
+        />
+      ) : null}
 
       {waiting ? (
         <Message

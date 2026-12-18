@@ -1,7 +1,8 @@
 // Project: Via Nostra
 // File: backend/src/bookings/schemas.ts
 // Purpose: Describes and validates what the API accepts for bookings: a new booking,
-//          cancellation reasons, the hub hand-over and return records, and list filters.
+//          cancellation reasons, the hub hand-over and return records (a return may carry a
+//          damage deduction and a late-return fee), and list filters.
 
 import { z } from 'zod';
 import { paginationSchema } from '../http.js';
@@ -28,8 +29,13 @@ export const returnSchema = z
     odometerKm: z.number().int().min(0).max(2_000_000),
     fuelLevelPercent: z.number().int().min(0).max(100),
     notes: z.string().trim().min(5).max(2000),
+    // Damage kept from the deposit, with the reason the renter will be shown.
     deductionMinor: z.number().int().min(0).max(2_000_000_000).default(0),
     deductionReason: z.string().trim().min(5).max(500).optional(),
+    // The late-return fee to keep. Left out, the whole fee that has built up is kept. It can be
+    // reduced or waived (with a reason in lateFeeNote), never raised.
+    lateFeeMinor: z.number().int().min(0).max(2_000_000_000).optional(),
+    lateFeeNote: z.string().trim().max(300).optional(),
   })
   .refine((data) => data.deductionMinor === 0 || Boolean(data.deductionReason), {
     path: ['deductionReason'],

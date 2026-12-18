@@ -2,8 +2,9 @@
 // File: frontend/app/admin/actions.ts
 // Purpose: The server-side logic behind every button and form in the staff console:
 //          approve or reject verifications and cars, hub inspections, hand-over and
-//          return of cars, payouts, staff ranks, suspensions and hubs. Each one asks
-//          the backend, which checks the staff member's permission again.
+//          return of cars (with the damage deduction and the late-return fee), payouts, staff
+//          ranks, suspensions and hubs. Each one asks the backend, which checks the staff
+//          member's permission again.
 
 'use server';
 
@@ -152,6 +153,9 @@ export async function returnAction(formData: FormData): Promise<void> {
   const bookingId = field(formData, 'bookingId');
   const deduction = Math.round(Number(field(formData, 'deduction') || '0') * 100);
   const reason = field(formData, 'deductionReason');
+  // The late fee field only exists when the car is late. Left empty, the API keeps the whole fee.
+  const lateFee = field(formData, 'lateFee');
+  const lateFeeNote = field(formData, 'lateFeeNote');
   await runApiAction({
     path: `/admin/bookings/${enc(bookingId)}/return`,
     body: {
@@ -160,6 +164,8 @@ export async function returnAction(formData: FormData): Promise<void> {
       notes: field(formData, 'notes'),
       deductionMinor: deduction,
       ...(reason ? { deductionReason: reason } : {}),
+      ...(lateFee !== '' ? { lateFeeMinor: Math.round(Number(lateFee) * 100) } : {}),
+      ...(lateFeeNote ? { lateFeeNote } : {}),
     },
     back: `/admin/bookings/${enc(bookingId)}`,
     notice: 'Car returned. The deposit has been settled.',

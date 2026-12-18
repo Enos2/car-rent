@@ -3,10 +3,12 @@
 // Purpose: Sends the booking reminders: a pick-up reminder the day before (or the day
 //          of) a rental, a return reminder the day before the end, and an overdue
 //          alert to the renter, the owner and the hub's staff when a car has not come
-//          back. Each reminder is claimed in the database first, so it is sent only
+//          back. The return reminder and the overdue alert tell the renter what a late day
+//          costs. Each reminder is claimed in the database first, so it is sent only
 //          once, even if several servers run this at the same time.
 
 import { pool } from '../db.js';
+import { lateFeePerDayMinor } from '../late/fees.js';
 import { notifyMany } from '../notifications/service.js';
 import type { NotificationInput } from '../notifications/service.js';
 
@@ -21,6 +23,8 @@ type Claimed = {
   openingHours: string | null;
   startDate: string;
   endDate: string;
+  dailyPriceMinor: number;
+  currency: string;
 };
 
 export type ReminderCounts = { pickup: number; returns: number; overdue: number };
@@ -30,7 +34,8 @@ const RETURNING = `
   c.make || ' ' || c.model AS car, h.name AS "hubName", h.address AS "hubAddress",
   h.opening_hours AS "openingHours",
   to_char(b.start_date, 'YYYY-MM-DD') AS "startDate",
-  to_char(b.end_date, 'YYYY-MM-DD') AS "endDate"
+  to_char(b.end_date, 'YYYY-MM-DD') AS "endDate",
+  b.daily_price_minor AS "dailyPriceMinor", b.currency
 `;
 
 // Marks the matching bookings as reminded and returns them. A booking can be claimed
@@ -47,6 +52,14 @@ async function claim(markerColumn: string, condition: string): Promise<Claimed[]
 
 function hours(value: string | null): string {
   return value ? ` (open ${value})` : '';
+}
+
+// "A late fee of 75.00 USD a day is kept from your deposit.", or nothing when late fees are off.
+function lateFeeSentence(booking: Claimed): string {
+  const perDay = lateFeePerDayMinor(booking.dailyPriceMinor);
+  return perDay > 0
+    ? ` A late fee of ${(perDay / 100).toFixed(2)} ${booking.currency.trim()} a day is kept from your deposit.`
+    : '';
 }
 
 export async function runBookingReminders(): Promise<ReminderCounts> {
@@ -92,7 +105,7 @@ export async function runBookingReminders(): Promise<ReminderCounts> {
       userId: booking.renterId,
       kind: 'booking',
       title: 'Return reminder',
-      body: `Please return the ${booking.car} to ${booking.hubName}, ${booking.hubAddress}${hours(booking.openingHours)} by ${booking.endDate}. Late returns may be charged.`,
+      body: `Please return the ${booking.car} to ${booking.hubName}, ${booking.hubAddress}${hours(booking.openingHours)} by ${booking.endDate}. Late returns may be charged.${lateFeeSentence(booking)} Need more time? You can extend your rental from the booking page.`,
       link: `/bookings/${booking.id}`,
     });
   }
@@ -108,14 +121,14 @@ export async function runBookingReminders(): Promise<ReminderCounts> {
           userId: booking.renterId,
           kind: 'booking',
           title: 'Your rental has ended',
-          body: `The rental of the ${booking.car} ended on ${booking.endDate}. Please return it to ${booking.hubName} as soon as possible. Late returns may be charged.`,
+          body: `The rental of the ${booking.car} ended on ${booking.endDate}. Please return it to ${booking.hubName} as soon as possible. Late returns may be charged.${lateFeeSentence(booking)} If you need the car longer, you can extend your rental from the booking page.`,
           link: `/bookings/${booking.id}`,
         },
         {
           userId: booking.ownerId,
           kind: 'booking',
           title: 'Car not returned yet',
-          body: `The ${booking.car} was due back on ${booking.endDate}. We have reminded the renter.`,
+          body: `The ${booking.car} was due back on ${booking.endDate}. We have reminded the renter. A late fee is taken from the renter's deposit for you when the car comes back.`,
           link: '/owner/bookings',
         },
       );

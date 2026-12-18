@@ -4,10 +4,11 @@
 //          the rental at the owner's price, any long-rental discount, any discount code,
 //          and the refundable deposit, and how) exists once a booking is paid. An owner's
 //          earnings statement (the rental at the owner's price, any long-rental discount
-//          the owner offered, Via Nostra's full commission and what the owner earned)
-//          exists once the renter confirmed receiving the car; a discount code never
-//          changes it, because Via Nostra pays for those. Each gets a permanent sequential
-//          number the first time it is asked for.
+//          the owner offered, Via Nostra's full commission, any late-return fee and damage
+//          deduction paid to the owner, and what the owner earned) exists once the renter
+//          confirmed receiving the car; a discount code never changes it, because Via Nostra
+//          pays for those. Each gets a permanent sequential number the first time it is
+//          asked for.
 
 import { getBookingItem, listPayments } from '../bookings/repository.js';
 import { pool } from '../db.js';
@@ -85,6 +86,8 @@ export async function getReceipt(
   }
 
   const hub = await pool.query<{ address: string }>(`SELECT address FROM hubs WHERE id = $1`, [booking.hubId]);
+  const late = await pool.query<{ lateFee: number }>(`SELECT late_fee_minor AS "lateFee" FROM bookings WHERE id = $1`, [booking.id]);
+  const lateFee = late.rows[0]?.lateFee ?? 0;
   const days = `${booking.days} ${booking.days === 1 ? 'day' : 'days'}`;
   const codeDiscount = booking.discountMinor;
   const longStay = booking.longStayDiscountMinor;
@@ -111,7 +114,9 @@ export async function getReceipt(
   if (kind === 'owner_statement') {
     // The owner sees their own price and the full commission: a discount code is Via Nostra's
     // cost and never changes what the owner earns. A long-rental discount is the owner's own.
+    // What was kept from the deposit is paid to the owner: the late-return fee, and the rest as damage.
     const deduction = booking.depositDeductionMinor;
+    const damage = Math.max(0, deduction - lateFee);
     const lines = [{ label: `Rental income, ${days}`, amountMinor: grossMinor }];
     if (longStay > 0) {
       lines.push({ label: longStayLabel, amountMinor: -longStay });
@@ -120,8 +125,11 @@ export async function getReceipt(
       label: `Via Nostra commission (${booking.commissionBps / 100}%)`,
       amountMinor: -(booking.commissionMinor + codeDiscount),
     });
-    if (deduction > 0) {
-      lines.push({ label: 'Damage deduction paid to you', amountMinor: deduction });
+    if (lateFee > 0) {
+      lines.push({ label: 'Late-return fee paid to you', amountMinor: lateFee });
+    }
+    if (damage > 0) {
+      lines.push({ label: 'Damage deduction paid to you', amountMinor: damage });
     }
     return {
       ok: true,
@@ -168,7 +176,10 @@ export async function getReceipt(
   }
   lines.push({ label: 'Refundable deposit', amountMinor: booking.depositMinor });
 
-  const notes = ['The deposit is refundable. It is returned after the car is back, minus any damage deduction.'];
+  const notes = ['The deposit is refundable. It is returned after the car is back, minus any late-return fee or damage deduction.'];
+  if (lateFee > 0) {
+    notes.push(`A late-return fee of ${formatMoney(lateFee, booking.currency)} was kept from your deposit because the car came back after the rental ended.`);
+  }
   if (booking.status === 'cancelled' && booking.refundMinor !== null) {
     notes.push(`Refunded to you after cancellation: ${formatMoney(booking.refundMinor, booking.currency)}.`);
   }

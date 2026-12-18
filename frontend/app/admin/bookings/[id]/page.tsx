@@ -1,8 +1,11 @@
 // Project: Via Nostra
 // File: frontend/app/admin/bookings/[id]/page.tsx
 // Purpose: One booking for staff: the renter and car, the full money breakdown with
-//          the commission, the payments, and the forms for the hub work: hand over
-//          the car, receive it back (with any deposit deduction), or cancel.
+//          the commission, the payments, links to the condition photos and (for support
+//          staff) the renter and owner's conversation, and the forms for the hub work: hand
+//          over the car, receive it back (with any damage deduction, and, when the car is
+//          late, the late-return fee, filled in for the staff member to keep, reduce or
+//          waive with a reason), or cancel.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -26,6 +29,13 @@ import type { SearchParams } from '@/lib/format';
 import { requireStaff } from '@/lib/session';
 import type { AdminBooking, PaymentRecord } from '@/lib/types';
 
+type LateInfo = {
+  lateDays: number;
+  feePerDayMinor: number;
+  accruedMinor: number;
+  maxChargeMinor: number;
+};
+
 export default async function AdminBookingPage({
   params,
   searchParams,
@@ -37,10 +47,10 @@ export default async function AdminBookingPage({
   const query = await searchParams;
   const { token, user } = await requireStaff('bookings.read');
 
-  const result = await apiRequest<{ booking: AdminBooking; payments: PaymentRecord[] }>(
-    `/admin/bookings/${encodeURIComponent(id)}`,
-    { token },
-  );
+  const [result, lateResult] = await Promise.all([
+    apiRequest<{ booking: AdminBooking; payments: PaymentRecord[] }>(`/admin/bookings/${encodeURIComponent(id)}`, { token }),
+    apiRequest<LateInfo>(`/admin/bookings/${encodeURIComponent(id)}/late-fee`, { token }),
+  ]);
   if (!result.ok) {
     if (result.status === 404 || result.status === 400) {
       notFound();
@@ -49,6 +59,7 @@ export default async function AdminBookingPage({
   }
 
   const { booking, payments } = result.data;
+  const late = lateResult.ok && lateResult.data.lateDays > 0 ? lateResult.data : null;
   const can = (permission: string): boolean => user.permissions.includes(permission);
   const status = BOOKING_STATUS[booking.status];
   const started = booking.startDate <= todayIso();
@@ -99,6 +110,16 @@ export default async function AdminBookingPage({
             </>
           ) : null}
         </dl>
+        <div className="actions">
+          <Link href={`/admin/bookings/${booking.id}/photos`} className="btn btn-ghost btn-small">
+            Condition photos
+          </Link>
+          {can('support.handle') ? (
+            <Link href={`/admin/bookings/${booking.id}/messages`} className="btn btn-ghost btn-small">
+              Read the conversation
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <div className="split">
@@ -121,7 +142,7 @@ export default async function AdminBookingPage({
             ) : null}
             {booking.depositDeductionMinor > 0 ? (
               <>
-                <dt>Deducted from deposit</dt>
+                <dt>Kept from the deposit</dt>
                 <dd>
                   {money(booking.depositDeductionMinor)}
                   {booking.deductionReason ? ` (${booking.deductionReason})` : ''}
@@ -181,7 +202,9 @@ export default async function AdminBookingPage({
             <div className="callout">The rental starts on {formatDate(booking.startDate)}. The car cannot be handed over earlier.</div>
           ) : (
             <p className="hint">
-              Check the renter&apos;s ID in person first. The system only hands over to verified renters.
+              Check the renter&apos;s ID in person first, and{' '}
+              <Link href={`/admin/bookings/${booking.id}/photos`}>photograph the car</Link>. The system only hands over to
+              verified renters.
             </p>
           )}
           <input type="hidden" name="bookingId" value={booking.id} />
@@ -202,13 +225,37 @@ export default async function AdminBookingPage({
         <form action={returnAction} className="form-panel">
           <h2>Receive the car back</h2>
           <p className="hint">
-            The deposit of {money(booking.depositMinor)} goes back to the renter. If you deduct
-            something for damage, it is paid to the owner and you must give a reason.
+            <Link href={`/admin/bookings/${booking.id}/photos`}>Photograph the car</Link> first. The deposit of{' '}
+            {money(booking.depositMinor)} goes back to the renter. If you keep something for damage or for a late return, it
+            is paid to the owner, and the renter is told at once.
           </p>
+          {late ? (
+            <div className="callout">
+              <strong>
+                This car is {late.lateDays} {late.lateDays === 1 ? 'day' : 'days'} late.
+              </strong>{' '}
+              The late fee is {money(late.feePerDayMinor)} a day, {money(late.accruedMinor)} so far
+              {late.maxChargeMinor < late.accruedMinor ? ` (at most ${money(late.maxChargeMinor)} can be kept, the size of the deposit)` : ''}.
+              It is filled in below. You can reduce or waive it if you write why, but you cannot raise it.
+            </div>
+          ) : null}
           <input type="hidden" name="bookingId" value={booking.id} />
           <div className="form-grid">
             <Field label="Odometer (km)" name="odometerKm" type="number" min={0} required />
             <Field label="Fuel level (%)" name="fuelLevelPercent" type="number" min={0} max={100} required />
+            {late ? (
+              <>
+                <Field
+                  label={`Late fee (${booking.currency})`}
+                  name="lateFee"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  defaultValue={(late.maxChargeMinor / 100).toFixed(2)}
+                />
+                <Field label="Why the late fee is reduced or waived (if it is)" name="lateFeeNote" maxLength={300} />
+              </>
+            ) : null}
             <Field
               label={`Damage deduction (${booking.currency})`}
               name="deduction"
@@ -217,7 +264,7 @@ export default async function AdminBookingPage({
               min="0"
               defaultValue="0"
             />
-            <Field label="Deduction reason" name="deductionReason" maxLength={500} />
+            <Field label="Damage deduction reason" name="deductionReason" maxLength={500} />
             <div className="wide">
               <Field label="Condition notes" name="notes" rows={3} minLength={5} maxLength={2000} required />
             </div>
