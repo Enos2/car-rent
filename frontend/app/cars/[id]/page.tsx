@@ -1,11 +1,12 @@
 // Project: Via Nostra
 // File: frontend/app/cars/[id]/page.tsx
-// Purpose: One car's page: photos, facts, description, the dates it is already booked, the
-//          reviews and rating, a Save button for logged-in people, a report link, any weekend
-//          price and long-rental discounts the owner offers, and the booking box with an
-//          availability calendar. When the visitor came from a search by dates, it says
-//          whether the car is free on those dates and fills them in. Visitors who are not
-//          logged in are asked to log in or sign up to book.
+// Purpose: One car's page: photos, facts, description, the owner (their name and rating, with
+//          a link to their profile), the dates it is already booked, the reviews and rating, a
+//          Save button for logged-in people, a report link, any weekend price and long-rental
+//          discounts the owner offers, and the booking box with an availability calendar. When
+//          the visitor came from a search by dates, it says whether the car is free on those
+//          dates and fills them in. Visitors who are not logged in are asked to log in or sign
+//          up to book.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -23,6 +24,12 @@ import { getToken } from '@/lib/session';
 import type { CarReviewsResponse } from '@/lib/trust';
 import type { AvailabilityResponse, CarDetailResponse } from '@/lib/types';
 
+type OwnerSummary = {
+  owner: { id: string; displayName: string; accountType: 'individual' | 'company'; verified: boolean };
+  rating: { average: number | null; count: number };
+  completedRentals: number;
+};
+
 export default async function CarPage({
   params,
   searchParams,
@@ -34,13 +41,14 @@ export default async function CarPage({
   const query = await searchParams;
   const encoded = encodeURIComponent(id);
   const token = await getToken();
-  const [carResult, availability, reviews, saved, tiersResult, weekendResult] = await Promise.all([
+  const [carResult, availability, reviews, saved, tiersResult, weekendResult, ownerResult] = await Promise.all([
     apiRequest<CarDetailResponse>(`/cars/${encoded}`),
     apiRequest<AvailabilityResponse>(`/cars/${encoded}/availability`),
     apiRequest<CarReviewsResponse>(`/cars/${encoded}/reviews?limit=10`),
     token ? apiRequest<{ favourited: boolean }>(`/cars/${encoded}/favourite`, { token }) : Promise.resolve(null),
     apiRequest<{ weeklyPercent: number; monthlyPercent: number }>(`/cars/${encoded}/long-stay`),
     apiRequest<{ weekendPercent: number }>(`/cars/${encoded}/weekend`),
+    apiRequest<OwnerSummary>(`/cars/${encoded}/owner`),
   ]);
 
   if (!carResult.ok) {
@@ -63,6 +71,7 @@ export default async function CarPage({
   const isSaved = saved !== null && saved.ok ? saved.data.favourited : false;
   const tiers = tiersResult.ok ? tiersResult.data : { weeklyPercent: 0, monthlyPercent: 0 };
   const weekendPercent = weekendResult.ok ? weekendResult.data.weekendPercent : 0;
+  const ownerInfo = ownerResult.ok ? ownerResult.data : null;
 
   // The dates the visitor searched for, if they came from a search by dates.
   const startParam = firstParam(query.start);
@@ -126,10 +135,36 @@ export default async function CarPage({
             <span className="badge">{car.transmission}</span>
             <span className="badge">{car.fuelType}</span>
             {car.color ? <span className="badge">{car.color}</span> : null}
-            <span className="badge badge-ok">
-              {car.owner.accountType === 'company' ? 'Company' : 'Owner'}: {car.owner.displayName}
-            </span>
+            {ownerInfo ? null : (
+              <span className="badge badge-ok">
+                {car.owner.accountType === 'company' ? 'Company' : 'Owner'}: {car.owner.displayName}
+              </span>
+            )}
           </div>
+
+          {ownerInfo ? (
+            <p style={{ marginTop: 12 }}>
+              {ownerInfo.owner.accountType === 'company' ? 'Company' : 'Owner'}:{' '}
+              <Link href={`/owners/${ownerInfo.owner.id}`}>
+                <strong>{ownerInfo.owner.displayName}</strong>
+              </Link>
+              {ownerInfo.owner.verified ? <span className="badge badge-ok" style={{ marginLeft: 6 }}>Verified</span> : null}
+              <span className="hint">
+                {ownerInfo.rating.average !== null ? (
+                  <>
+                    {' '}
+                    &middot; <Stars value={ownerInfo.rating.average} /> {ownerInfo.rating.average} ({ownerInfo.rating.count}{' '}
+                    {ownerInfo.rating.count === 1 ? 'review' : 'reviews'})
+                  </>
+                ) : (
+                  ' · No reviews yet'
+                )}{' '}
+                &middot; {ownerInfo.completedRentals} {ownerInfo.completedRentals === 1 ? 'rental' : 'rentals'} completed &middot;{' '}
+                <Link href={`/owners/${ownerInfo.owner.id}`}>View profile</Link>
+              </span>
+            </p>
+          ) : null}
+
           {car.description ? <p>{car.description}</p> : null}
 
           <h2 style={{ marginTop: 32 }}>Reviews</h2>

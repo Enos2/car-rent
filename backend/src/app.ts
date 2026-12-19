@@ -40,6 +40,7 @@ import { mfaRoutes } from './mfa/routes.js';
 import { mfaResetRoutes } from './mfa/reset-routes.js';
 import { notificationRoutes } from './notifications/routes.js';
 import { todayRoutes } from './operations/routes.js';
+import { ownerProfileRoutes } from './owners/routes.js';
 import { paymentRoutes } from './payments/routes.js';
 import { payoutRoutes } from './payouts/routes.js';
 import { postRoutes } from './posts/routes.js';
@@ -152,6 +153,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(insuranceRoutes, { prefix: '/api/v1' });
   await app.register(pricingRoutes, { prefix: '/api/v1' });
   await app.register(insightRoutes, { prefix: '/api/v1' });
+  await app.register(ownerProfileRoutes, { prefix: '/api/v1' });
   await app.register(publicCarRoutes, { prefix: '/api/v1' });
   await app.register(favouriteRoutes, { prefix: '/api/v1' });
   await app.register(adminCarRoutes, { prefix: '/api/v1' });

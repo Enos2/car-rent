@@ -32,6 +32,7 @@ import ManageCarScreen from './src/screens/ManageCarScreen';
 import NewCarScreen from './src/screens/NewCarScreen';
 import NewDisputeScreen from './src/screens/NewDisputeScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
+import OwnerProfileScreen from './src/screens/OwnerProfileScreen';
 import OwnerScreen from './src/screens/OwnerScreen';
 import PromotionsScreen from './src/screens/PromotionsScreen';
 import ReceiptScreen from './src/screens/ReceiptScreen';
@@ -93,7 +94,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
   ];
 
   const activeTab: Tab | null =
-    route.name === 'car'
+    route.name === 'car' || route.name === 'ownerProfile'
       ? 'cars'
       : route.name === 'booking' || route.name === 'chat' || route.name === 'bookingPhotos' || route.name === 'extend'
         ? 'bookings'
@@ -118,6 +119,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
   const title = {
     cars: 'Cars',
     car: 'Car',
+    ownerProfile: 'Owner profile',
     favourites: 'Saved cars',
     bookings: 'My bookings',
     booking: 'Booking',
@@ -146,6 +148,9 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       break;
     case 'car':
       screen = <CarScreen key={route.id} id={route.id} start={route.start} end={route.end} />;
+      break;
+    case 'ownerProfile':
+      screen = <OwnerProfileScreen key={route.id} id={route.id} />;
       break;
     case 'favourites':
       screen = <FavouritesScreen />;

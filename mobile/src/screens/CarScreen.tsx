@@ -1,13 +1,14 @@
 // Project: Via Nostra
 // File: mobile/src/screens/CarScreen.tsx
-// Purpose: One car: its photos, facts, average rating and description, a Save button, any
-//          weekend price and long-rental discounts the owner offers, a booking box with a
-//          calendar that shows the booked days and lets the person tap the pick-up and
-//          return days (the dates can still be typed), the price (weekdays and weekend days
-//          by their own dates, with the long-rental discount), and a discount code that can
-//          be checked before booking (it shows what it saves), the dates when it is already
-//          booked, and the latest reviews. Booking starts a held reservation and opens the
-//          booking screen, where the person pays.
+// Purpose: One car: its photos, facts, average rating and description, a Save button, the owner
+//          (their name and rating, with a button to their profile), any weekend price and
+//          long-rental discounts the owner offers, a booking box with a calendar that shows
+//          the booked days and lets the person tap the pick-up and return days (the dates can
+//          still be typed), the price (weekdays and weekend days by their own dates, with the
+//          long-rental discount), and a discount code that can be checked before booking (it
+//          shows what it saves), the dates when it is already booked, and the latest reviews.
+//          Booking starts a held reservation and opens the booking screen, where the person
+//          pays.
 
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -25,6 +26,11 @@ import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '..
 type Blocked = { startDate: string; endDate: string };
 type ReviewItem = { id: string; rating: number; comment: string | null; authorFirstName: string; createdAt: string };
 type ReviewData = { summary: { average: number | null; count: number }; items: ReviewItem[] };
+type OwnerSummary = {
+  owner: { id: string; displayName: string; accountType: 'individual' | 'company'; verified: boolean };
+  rating: { average: number | null; count: number };
+  completedRentals: number;
+};
 type CodeCheck =
   | { valid: true; discountMinor: number; totalMinor: number }
   | { valid: false; message: string };
@@ -39,6 +45,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   const [detail, setDetail] = useState<CarDetail | null>(null);
   const [blocked, setBlocked] = useState<Blocked[]>([]);
   const [reviews, setReviews] = useState<ReviewData | null>(null);
+  const [ownerInfo, setOwnerInfo] = useState<OwnerSummary | null>(null);
   const [tiers, setTiers] = useState({ weeklyPercent: 0, monthlyPercent: 0 });
   const [weekendPercent, setWeekendPercent] = useState(0);
   const [saved, setSaved] = useState(false);
@@ -54,13 +61,14 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   useEffect(() => {
     let alive = true;
     (async () => {
-      const [car, availability, reviewList, favourite, longStay, weekend] = await Promise.all([
+      const [car, availability, reviewList, favourite, longStay, weekend, ownerResult] = await Promise.all([
         request<CarDetail>(`/cars/${encodeURIComponent(id)}`, { auth: false }),
         request<{ blocked: Blocked[] }>(`/cars/${encodeURIComponent(id)}/availability`, { auth: false }),
         request<ReviewData>(`/cars/${encodeURIComponent(id)}/reviews?limit=10`, { auth: false }),
         request<{ favourited: boolean }>(`/cars/${encodeURIComponent(id)}/favourite`),
         request<{ weeklyPercent: number; monthlyPercent: number }>(`/cars/${encodeURIComponent(id)}/long-stay`, { auth: false }),
         request<{ weekendPercent: number }>(`/cars/${encodeURIComponent(id)}/weekend`, { auth: false }),
+        request<OwnerSummary>(`/cars/${encodeURIComponent(id)}/owner`, { auth: false }),
       ]);
       if (!alive) {
         return;
@@ -84,6 +92,9 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
       }
       if (weekend.ok) {
         setWeekendPercent(weekend.data.weekendPercent);
+      }
+      if (ownerResult.ok) {
+        setOwnerInfo(ownerResult.data);
       }
     })();
     return () => {
@@ -179,8 +190,36 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
         <Badge text={`${car.seats} seats`} />
         <Badge text={car.transmission} />
         <Badge text={car.fuelType} />
-        <Badge text={`${car.owner.accountType === 'company' ? 'Company' : 'Owner'}: ${car.owner.displayName}`} tone="ok" />
+        {ownerInfo ? null : <Badge text={`${car.owner.accountType === 'company' ? 'Company' : 'Owner'}: ${car.owner.displayName}`} tone="ok" />}
       </View>
+
+      {ownerInfo ? (
+        <Card>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Text style={{ fontWeight: '700', color: colors.text, flex: 1 }}>
+              {ownerInfo.owner.accountType === 'company' ? 'Company' : 'Owner'}: {ownerInfo.owner.displayName}
+            </Text>
+            {ownerInfo.owner.verified ? <Badge text="Verified" tone="ok" /> : null}
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+            {ownerInfo.rating.average !== null ? (
+              <>
+                <Stars value={ownerInfo.rating.average} />
+                <Text style={{ color: colors.muted, marginLeft: 8 }}>
+                  {ownerInfo.rating.average} ({ownerInfo.rating.count} {ownerInfo.rating.count === 1 ? 'review' : 'reviews'})
+                </Text>
+              </>
+            ) : (
+              <Muted>No reviews yet</Muted>
+            )}
+          </View>
+          <Muted>
+            {ownerInfo.completedRentals} {ownerInfo.completedRentals === 1 ? 'rental' : 'rentals'} completed
+          </Muted>
+          <Button title="View the owner's profile" kind="ghost" onPress={() => nav.push({ name: 'ownerProfile', id: ownerInfo.owner.id })} />
+        </Card>
+      ) : null}
+
       {car.description ? <Text style={{ color: colors.text, marginBottom: 12 }}>{car.description}</Text> : null}
 
       <Card>
