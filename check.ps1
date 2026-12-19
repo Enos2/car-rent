@@ -4,7 +4,8 @@
 #          empty or that hold another file's code (the usual result of a paste going to
 #          the wrong place), then it runs the typechecks of the backend, the website and
 #          the mobile app, and the backend's unit tests. It prints a short summary at the
-#          end. Run it from the car-rent folder with:
+#          end and finishes with a failure code when anything is wrong, so other scripts
+#          (ship.ps1) can stop. Run it from the car-rent folder with:
 #          powershell -ExecutionPolicy Bypass -File .\check.ps1
 
 $root = $PSScriptRoot
@@ -77,11 +78,13 @@ Invoke-NpmCheck -Project 'mobile' -Script 'typecheck'
 Write-Host ""
 if ($failures.Count -eq 0) {
   Write-Host "ALL GOOD: no empty files, all typechecks clean, all unit tests pass." -ForegroundColor Green
-} else {
-  Write-Host "SOMETHING NEEDS FIXING:" -ForegroundColor Red
-  foreach ($failure in $failures) { Write-Host "  - $failure" -ForegroundColor Red }
-  Write-Host "Fix the first problem listed above, then run this again."
+  exit 0
 }
+
+Write-Host "SOMETHING NEEDS FIXING:" -ForegroundColor Red
+foreach ($failure in $failures) { Write-Host "  - $failure" -ForegroundColor Red }
+Write-Host "Fix the first problem listed above, then run this again."
+exit 1
 
 # File: check.ps1
 # END OF FILE
