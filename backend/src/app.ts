@@ -32,6 +32,7 @@ import { disputeRoutes } from './disputes/routes.js';
 import { extensionRoutes } from './extensions/routes.js';
 import { favouriteRoutes } from './favourites/routes.js';
 import { healthRoutes } from './health/routes.js';
+import { hubDirectoryRoutes } from './hubs/directory.js';
 import { hubRoutes } from './hubs/routes.js';
 import { insightRoutes } from './insights/routes.js';
 import { insuranceRoutes } from './insurance/routes.js';
@@ -145,6 +146,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(pushRoutes, { prefix: '/api/v1' });
   await app.register(mfaRoutes, { prefix: '/api/v1' });
   await app.register(mfaResetRoutes, { prefix: '/api/v1' });
+  await app.register(hubDirectoryRoutes, { prefix: '/api/v1' });
   await app.register(hubRoutes, { prefix: '/api/v1' });
   await app.register(verificationRoutes, { prefix: '/api/v1' });
   await app.register(adminUserRoutes, { prefix: '/api/v1' });

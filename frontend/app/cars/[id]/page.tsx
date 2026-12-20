@@ -1,12 +1,12 @@
 // Project: Via Nostra
 // File: frontend/app/cars/[id]/page.tsx
-// Purpose: One car's page: photos, facts, description, the owner (their name and rating, with
-//          a link to their profile), the dates it is already booked, the reviews and rating, a
-//          Save button for logged-in people, a report link, any weekend price and long-rental
-//          discounts the owner offers, and the booking box with an availability calendar. When
-//          the visitor came from a search by dates, it says whether the car is free on those
-//          dates and fills them in. Visitors who are not logged in are asked to log in or sign
-//          up to book.
+// Purpose: One car's page: photos, facts, description, the hub where it is collected (a link to
+//          the hub's address and directions), the owner (their name and rating, with a link to
+//          their profile), the dates it is already booked, the reviews and rating, a Save button
+//          for logged-in people, a report link, any weekend price and long-rental discounts the
+//          owner offers, and the booking box with an availability calendar. When the visitor came
+//          from a search by dates, it says whether the car is free on those dates and fills them
+//          in. Visitors who are not logged in are asked to log in or sign up to book.
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -121,7 +121,11 @@ export default async function CarPage({
             ) : null}
           </div>
           <p className="hint">
-            Pick up and return at {car.hub.name}, {car.hub.city}
+            Pick up and return at{' '}
+            <Link href={`/hubs#${car.hub.id}`}>
+              {car.hub.name}, {car.hub.city}
+            </Link>{' '}
+            (address and directions)
             {summary.average !== null ? (
               <>
                 {' '}

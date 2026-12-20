@@ -4,8 +4,9 @@
 //          one or go back, switches between the tabs (Cars, Bookings, Owner for owners,
 //          and Account), opens the notification inbox, identity verification, the
 //          ratings, the disputes, the receipts, the conversation and the condition photos
-//          of a booking, extending a rental, the saved cars, an owner's public profile and
-//          the owner's insights, and makes the Android back button go back one screen.
+//          of a booking, extending a rental, the saved cars, an owner's public profile, the
+//          pick-up hubs and the owner's insights, and makes the Android back button go back
+//          one screen.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BackHandler } from 'react-native';
@@ -16,6 +17,7 @@ export type Route =
   | { name: 'cars' }
   | { name: 'car'; id: string; start?: string; end?: string }
   | { name: 'ownerProfile'; id: string }
+  | { name: 'hubs' }
   | { name: 'favourites' }
   | { name: 'bookings' }
   | { name: 'booking'; id: string }

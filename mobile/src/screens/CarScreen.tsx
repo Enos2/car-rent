@@ -1,14 +1,14 @@
 // Project: Via Nostra
 // File: mobile/src/screens/CarScreen.tsx
-// Purpose: One car: its photos, facts, average rating and description, a Save button, the owner
-//          (their name and rating, with a button to their profile), any weekend price and
-//          long-rental discounts the owner offers, a booking box with a calendar that shows
-//          the booked days and lets the person tap the pick-up and return days (the dates can
-//          still be typed), the price (weekdays and weekend days by their own dates, with the
+// Purpose: One car: its photos, facts, average rating and description, a Save button, the hub
+//          where it is collected (with a button to the hubs' addresses and directions), the
+//          owner (their name and rating, with a button to their profile), any weekend price and
+//          long-rental discounts the owner offers, a booking box with a calendar that shows the
+//          booked days and lets the person tap the pick-up and return days (the dates can still
+//          be typed), the price (weekdays and weekend days by their own dates, with the
 //          long-rental discount), and a discount code that can be checked before booking (it
 //          shows what it saves), the dates when it is already booked, and the latest reviews.
-//          Booking starts a held reservation and opens the booking screen, where the person
-//          pays.
+//          Booking starts a held reservation and opens the booking screen, where the person pays.
 
 import { useEffect, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
@@ -186,6 +186,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
       <Muted>
         Pick up and return at {car.hub.name}, {car.hub.city}
       </Muted>
+      <Button title="Hub details and directions" kind="ghost" onPress={() => nav.push({ name: 'hubs' })} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 10 }}>
         <Badge text={`${car.seats} seats`} />
         <Badge text={car.transmission} />
