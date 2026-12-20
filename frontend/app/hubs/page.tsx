@@ -1,13 +1,14 @@
 // Project: Via Nostra
 // File: frontend/app/hubs/page.tsx
 // Purpose: The public list of pick-up hubs, grouped by city: where each hub is (with a button that
-//          opens it in Google Maps), when it is open, its phone number, and how many cars can be
-//          rented there right now, with a link to the cars of that city. A car's page links to
-//          the card of its hub. It needs no login.
+//          opens it in Google Maps), when it is open, its phone number with a WhatsApp link, and
+//          how many cars can be rented there right now, with a link to the cars of that city. A
+//          car's page links to the card of its hub. It needs no login.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { apiRequest } from '@/lib/api';
+import { whatsappChatUrl } from '@/lib/phone';
 
 export const metadata: Metadata = { title: 'Pick-up hubs' };
 
@@ -63,29 +64,41 @@ export default async function HubsPage() {
               </Link>
             </div>
             <div className="row-list">
-              {hubs.map((hub) => (
-                <div className="row-card" id={hub.id} key={hub.id} style={{ alignItems: 'flex-start' }}>
-                  <div>
-                    <strong>{hub.name}</strong>
-                    <p>{hub.address}</p>
-                    <p className="hint">
-                      {hub.openingHours ? `Open ${hub.openingHours}` : 'Opening hours not listed'}
-                      {hub.contactPhone ? (
-                        <>
-                          {' '}
-                          &middot; <a href={`tel:${hub.contactPhone.replace(/\s+/g, '')}`}>{hub.contactPhone}</a>
-                        </>
-                      ) : null}
-                    </p>
-                    <p className="hint">
-                      {hub.liveCars} {hub.liveCars === 1 ? 'car' : 'cars'} to rent here now
-                    </p>
+              {hubs.map((hub) => {
+                const chat = hub.contactPhone ? whatsappChatUrl(hub.contactPhone) : null;
+                return (
+                  <div className="row-card" id={hub.id} key={hub.id} style={{ alignItems: 'flex-start' }}>
+                    <div>
+                      <strong>{hub.name}</strong>
+                      <p>{hub.address}</p>
+                      <p className="hint">
+                        {hub.openingHours ? `Open ${hub.openingHours}` : 'Opening hours not listed'}
+                        {hub.contactPhone ? (
+                          <>
+                            {' '}
+                            &middot; <a href={`tel:${hub.contactPhone.replace(/\s+/g, '')}`}>{hub.contactPhone}</a>
+                            {chat ? (
+                              <>
+                                {' '}
+                                &middot;{' '}
+                                <a href={chat} target="_blank" rel="noreferrer">
+                                  WhatsApp
+                                </a>
+                              </>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </p>
+                      <p className="hint">
+                        {hub.liveCars} {hub.liveCars === 1 ? 'car' : 'cars'} to rent here now
+                      </p>
+                    </div>
+                    <a href={hub.mapUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-small">
+                      Directions
+                    </a>
                   </div>
-                  <a href={hub.mapUrl} target="_blank" rel="noreferrer" className="btn btn-primary btn-small">
-                    Directions
-                  </a>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         ))

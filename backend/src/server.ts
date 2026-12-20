@@ -3,11 +3,12 @@
 // Purpose: Starts the Via Nostra API: applies database migrations, then listens for
 //          requests. Every 30 seconds it asks the payment provider about payments whose
 //          confirmation never arrived, every minute it cancels unpaid bookings whose
-//          payment window has passed, every hour it sends the booking reminders and
-//          watches the cars' insurance (warning owners and pausing cars whose insurance
-//          ended), and every day it removes old app sessions. Shuts down cleanly when
-//          stopped.
+//          payment window has passed, every 5 minutes it tells renters whose availability
+//          alerts came true, every hour it sends the booking reminders and watches the cars'
+//          insurance (warning owners and pausing cars whose insurance ended), and every day it
+//          removes old app sessions. Shuts down cleanly when stopped.
 
+import { runAvailabilityAlerts } from './alerts/service.js';
 import { buildApp } from './app.js';
 import { purgeOldSessions } from './auth/device-sessions.js';
 import { expireStaleBookings } from './bookings/repository.js';
@@ -53,6 +54,16 @@ function watchInsurance(): void {
     .catch((error: unknown) => app.log.error(error));
 }
 
+function watchAvailabilityAlerts(): void {
+  runAvailabilityAlerts()
+    .then((counts) => {
+      if (counts.notified > 0) {
+        app.log.info(counts, 'Availability alerts');
+      }
+    })
+    .catch((error: unknown) => app.log.error(error));
+}
+
 function cleanUpSessions(): void {
   purgeOldSessions()
     .then((removed) => {
@@ -87,6 +98,8 @@ try {
     expireStaleBookings().catch((error: unknown) => app.log.error(error));
   });
   every(30_000, checkPendingPayments);
+  watchAvailabilityAlerts();
+  every(300_000, watchAvailabilityAlerts);
   sendReminders();
   every(3_600_000, sendReminders);
   watchInsurance();

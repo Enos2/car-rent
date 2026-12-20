@@ -2,8 +2,9 @@
 // File: mobile/src/push.ts
 // Purpose: Turns push notifications on and off for this phone: asks for permission, gets
 //          the phone's push address from Expo, and tells the Via Nostra API about it. Also
-//          turns the link inside a notification into the screen it should open. Push does
-//          not work in a browser, so there it explains that instead of failing.
+//          turns the link inside a notification into the screen it should open (including a
+//          car with the dates an availability alert is about). Push does not work in a
+//          browser, so there it explains that instead of failing.
 
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
@@ -95,14 +96,28 @@ export function linkToRoute(link: string): Route | null {
   if (chat?.[1]) {
     return { name: 'chat', bookingId: chat[1] };
   }
+  const photos = /^\/bookings\/([0-9a-f-]{36})\/photos$/i.exec(link);
+  if (photos?.[1]) {
+    return { name: 'bookingPhotos', bookingId: photos[1] };
+  }
   const booking = /^\/bookings\/([0-9a-f-]{36})$/i.exec(link);
   if (booking?.[1]) {
     return { name: 'booking', id: booking[1] };
   }
-  // A car, or one of its pages (its calendar or its insurance): the car's management screen.
-  const car = /^\/owner\/cars\/([0-9a-f-]{36})(\/[a-z-]+)?$/i.exec(link);
+  // A car, with the dates of an availability alert when the link has them.
+  const car = /^\/cars\/([0-9a-f-]{36})(?:\?start=(\d{4}-\d{2}-\d{2})&end=(\d{4}-\d{2}-\d{2}))?$/i.exec(link);
   if (car?.[1]) {
-    return { name: 'manageCar', id: car[1] };
+    return {
+      name: 'car',
+      id: car[1],
+      ...(car[2] ? { start: car[2] } : {}),
+      ...(car[3] ? { end: car[3] } : {}),
+    };
+  }
+  // One of the owner's cars, or one of its pages (its calendar or its insurance): the management screen.
+  const owned = /^\/owner\/cars\/([0-9a-f-]{36})(\/[a-z-]+)?$/i.exec(link);
+  if (owned?.[1]) {
+    return { name: 'manageCar', id: owned[1] };
   }
   const dispute = /^\/disputes\/([0-9a-f-]{36})$/i.exec(link);
   if (dispute?.[1]) {
@@ -110,6 +125,9 @@ export function linkToRoute(link: string): Route | null {
   }
   if (link === '/disputes') {
     return { name: 'disputes' };
+  }
+  if (link === '/alerts') {
+    return { name: 'alerts' };
   }
   if (link === '/verify') {
     return { name: 'verify' };

@@ -1,19 +1,21 @@
 // Project: Via Nostra
 // File: mobile/src/screens/CarScreen.tsx
-// Purpose: One car: its photos, facts, average rating and description, a Save button, the hub
-//          where it is collected (with a button to the hubs' addresses and directions), the
-//          owner (their name and rating, with a button to their profile), any weekend price and
-//          long-rental discounts the owner offers, a booking box with a calendar that shows the
-//          booked days and lets the person tap the pick-up and return days (the dates can still
-//          be typed), the price (weekdays and weekend days by their own dates, with the
-//          long-rental discount), and a discount code that can be checked before booking (it
-//          shows what it saves), the dates when it is already booked, and the latest reviews.
-//          Booking starts a held reservation and opens the booking screen, where the person pays.
+// Purpose: One car: its photos, facts, average rating and description, a Save button and a Share
+//          button (it opens the phone's share sheet, with WhatsApp among the choices), the hub where
+//          it is collected (with a button to the hubs' addresses and directions), the owner (their
+//          name and rating, with a button to their profile), any weekend price and long-rental
+//          discounts the owner offers, a booking box with a calendar that shows the booked days
+//          and lets the person tap the pick-up and return days (the dates can still be typed),
+//          the price (weekdays and weekend days by their own dates, with the long-rental
+//          discount), a button to be told if taken dates free up, and a discount code that can be
+//          checked before booking (it shows what it saves), the dates when it is already booked,
+//          and the latest reviews. Booking starts a held reservation and opens the booking
+//          screen, where the person pays.
 
 import { useEffect, useState } from 'react';
-import { Image, ScrollView, Text, View } from 'react-native';
+import { Image, ScrollView, Share, Text, View } from 'react-native';
 import { describeError, request } from '../api';
-import { API_URL } from '../config';
+import { API_URL, WEB_URL } from '../config';
 import { DATE_PATTERN, daysBetween, formatDate, formatMoney } from '../format';
 import MonthCalendar from '../MonthCalendar';
 import { useNav } from '../nav';
@@ -57,6 +59,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -130,6 +133,34 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
     }
   }
 
+  // Opens the phone's share sheet (WhatsApp, messages, email...) with the car and a link to it.
+  async function shareCar() {
+    try {
+      await Share.share({
+        message: `${car.year} ${car.make} ${car.model}: ${formatMoney(car.dailyPriceMinor, car.currency)} a day, pick up in ${car.hub.city}. ${WEB_URL}/cars/${car.id}`,
+      });
+    } catch {
+      setMessage('Your phone could not open the share menu.');
+    }
+  }
+
+  // Asks to be told once if the taken dates free up.
+  async function notifyMe() {
+    setBusy(true);
+    setMessage('');
+    setNotice('');
+    const result = await request<unknown>(`/cars/${encodeURIComponent(id)}/alerts`, {
+      method: 'POST',
+      body: { startDate: start, endDate: end },
+    });
+    setBusy(false);
+    if (!result.ok) {
+      setMessage(describeError(result.error));
+      return;
+    }
+    setNotice('Done. We will tell you as soon as those dates are free.');
+  }
+
   async function checkCode() {
     setChecking(true);
     setCodeCheck(null);
@@ -174,7 +205,14 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
       <Heading>
         {car.year} {car.make} {car.model}
       </Heading>
-      <Button title={saved ? '♥ Saved' : '♡ Save this car'} kind="ghost" onPress={() => void toggleSaved()} />
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ flex: 1, marginRight: 8 }}>
+          <Button title={saved ? '♥ Saved' : '♡ Save this car'} kind="ghost" onPress={() => void toggleSaved()} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title="Share this car" kind="ghost" onPress={() => void shareCar()} />
+        </View>
+      </View>
       {summary && summary.average !== null ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
           <Stars value={summary.average} />
@@ -254,6 +292,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
             setStart(nextStart);
             setEnd(nextEnd);
             setCodeCheck(null);
+            setNotice('');
           }}
         />
 
@@ -263,6 +302,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
           onChangeText={(text) => {
             setStart(text);
             setCodeCheck(null);
+            setNotice('');
           }}
           placeholder="2026-12-24"
           autoCorrect={false}
@@ -273,6 +313,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
           onChangeText={(text) => {
             setEnd(text);
             setCodeCheck(null);
+            setNotice('');
           }}
           placeholder="2026-12-27"
           autoCorrect={false}
@@ -302,7 +343,13 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
         ) : null}
         <View style={{ height: 10 }} />
 
-        {validDates && clash ? <Message text="This car is not free on those dates." tone="error" /> : null}
+        {validDates && clash ? (
+          <>
+            <Message text="This car is not free on those dates." tone="error" />
+            {lengthOk ? <Button title="Notify me if these dates free up" kind="ghost" loading={busy} onPress={() => void notifyMe()} /> : null}
+          </>
+        ) : null}
+        {notice ? <Message text={notice} tone="ok" /> : null}
         {validDates && !lengthOk ? (
           <Message text={`This car can be rented for ${car.minRentalDays} to ${car.maxRentalDays} days.`} tone="info" />
         ) : null}
@@ -315,6 +362,7 @@ export default function CarScreen({ id, start: initialStart, end: initialEnd }: 
         <Message text={message} tone="error" />
         <Button title="Book this car" loading={busy} disabled={!validDates || !lengthOk || clash} onPress={() => void book()} />
         <Muted>You pay on the next screen. The car is held for you while you pay. You must be verified to book (Account, then Verify your identity).</Muted>
+        <Button title="My availability alerts" kind="ghost" onPress={() => nav.push({ name: 'alerts' })} />
       </Card>
 
       {blocked.length > 0 ? (

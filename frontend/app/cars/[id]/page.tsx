@@ -2,14 +2,19 @@
 // File: frontend/app/cars/[id]/page.tsx
 // Purpose: One car's page: photos, facts, description, the hub where it is collected (a link to
 //          the hub's address and directions), the owner (their name and rating, with a link to
-//          their profile), the dates it is already booked, the reviews and rating, a Save button
-//          for logged-in people, a report link, any weekend price and long-rental discounts the
-//          owner offers, and the booking box with an availability calendar. When the visitor came
+//          their profile), the dates it is already booked (with a way to ask to be told if some
+//          dates free up), the reviews and rating, a Save button for logged-in people, a Share on
+//          WhatsApp button, a report link, any weekend price and long-rental discounts the owner
+//          offers, and the booking box with an availability calendar. It carries a title, price
+//          and photo for link previews, so a shared link shows the car. When the visitor came
 //          from a search by dates, it says whether the car is free on those dates and fills them
 //          in. Visitors who are not logged in are asked to log in or sign up to book.
 
+import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { createAlertAction } from '@/app/alert-actions';
 import { toggleFavouriteAction } from '@/app/favourite-actions';
 import BookingForm from '@/components/BookingForm';
 import Flash from '@/components/Flash';
@@ -18,6 +23,7 @@ import Stars from '@/components/Stars';
 import { apiRequest } from '@/lib/api';
 import { daysBetween, firstParam, formatDate, formatMoney, todayIso } from '@/lib/format';
 import type { SearchParams } from '@/lib/format';
+import { whatsappShareUrl } from '@/lib/phone';
 import { weekendDailyMinor } from '@/lib/pricing';
 import { DATE_PATTERN } from '@/lib/search';
 import { getToken } from '@/lib/session';
@@ -29,6 +35,47 @@ type OwnerSummary = {
   rating: { average: number | null; count: number };
   completedRentals: number;
 };
+
+// The address this site is being opened on, so shared links and previews point to the right place.
+async function siteOrigin(): Promise<string> {
+  const list = await headers();
+  const host = list.get('x-forwarded-host') ?? list.get('host') ?? 'localhost:3000';
+  const local = host.startsWith('localhost') || host.startsWith('127.');
+  const proto = list.get('x-forwarded-proto') ?? (local ? 'http' : 'https');
+  return `${proto}://${host}`;
+}
+
+// The title, price and photo that WhatsApp and other apps show when this page's link is shared.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const result = await apiRequest<CarDetailResponse>(`/cars/${encodeURIComponent(id)}`);
+  if (!result.ok) {
+    return { title: 'Car' };
+  }
+  const { car, photos } = result.data;
+  const origin = await siteOrigin();
+  const title = `${car.year} ${car.make} ${car.model} in ${car.hub.city}`;
+  const description = `${formatMoney(car.dailyPriceMinor, car.currency)} a day, with a refundable deposit. Pick up at ${car.hub.name}. Rent it on Via Nostra.`;
+  const image = photos[0] ? `${origin}/photos/${car.id}/${photos[0].id}` : undefined;
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      url: `${origin}/cars/${car.id}`,
+      siteName: 'Via Nostra',
+      type: 'website',
+      ...(image ? { images: [{ url: image }] } : {}),
+    },
+    twitter: {
+      card: image ? 'summary_large_image' : 'summary',
+      title,
+      description,
+      ...(image ? { images: [image] } : {}),
+    },
+  };
+}
 
 export default async function CarPage({
   params,
@@ -73,6 +120,10 @@ export default async function CarPage({
   const weekendPercent = weekendResult.ok ? weekendResult.data.weekendPercent : 0;
   const ownerInfo = ownerResult.ok ? ownerResult.data : null;
 
+  // What a person sends on WhatsApp to share this car.
+  const origin = await siteOrigin();
+  const shareText = `${title}: ${formatMoney(car.dailyPriceMinor, car.currency)} a day, pick up in ${car.hub.city}. ${origin}/cars/${car.id}`;
+
   // The dates the visitor searched for, if they came from a search by dates.
   const startParam = firstParam(query.start);
   const endParam = firstParam(query.end);
@@ -110,15 +161,20 @@ export default async function CarPage({
 
           <div className="section-head">
             <h1 style={{ marginBottom: 4 }}>{title}</h1>
-            {token ? (
-              <form action={toggleFavouriteAction}>
-                <input type="hidden" name="carId" value={car.id} />
-                <input type="hidden" name="save" value={isSaved ? 'no' : 'yes'} />
-                <button type="submit" className="btn btn-ghost btn-small">
-                  {isSaved ? '♥ Saved' : '♡ Save this car'}
-                </button>
-              </form>
-            ) : null}
+            <div className="actions">
+              <a href={whatsappShareUrl(shareText)} target="_blank" rel="noreferrer" className="btn btn-ghost btn-small">
+                Share on WhatsApp
+              </a>
+              {token ? (
+                <form action={toggleFavouriteAction}>
+                  <input type="hidden" name="carId" value={car.id} />
+                  <input type="hidden" name="save" value={isSaved ? 'no' : 'yes'} />
+                  <button type="submit" className="btn btn-ghost btn-small">
+                    {isSaved ? '♥ Saved' : '♡ Save this car'}
+                  </button>
+                </form>
+              ) : null}
+            </div>
           </div>
           <p className="hint">
             Pick up and return at{' '}
@@ -216,7 +272,7 @@ export default async function CarPage({
           {hasPeriod && clashes ? (
             <div className="alert">
               This car is not free from {formatDate(startParam)} to {formatDate(endParam)}. Choose other
-              dates below.
+              dates below, or ask to be told if these dates free up.
             </div>
           ) : null}
           {hasPeriod && !clashes && lengthFits ? (
@@ -274,6 +330,29 @@ export default async function CarPage({
                 ))}
               </ul>
             </div>
+          ) : null}
+
+          {token && blocked.length > 0 ? (
+            <details className="cancel-box" open={hasPeriod && clashes}>
+              <summary>Dates taken? Get told if they free up</summary>
+              <form action={createAlertAction}>
+                <input type="hidden" name="carId" value={car.id} />
+                <div className="field">
+                  <label htmlFor="alert-start">From</label>
+                  <input id="alert-start" name="startDate" type="date" min={todayIso()} defaultValue={hasPeriod && clashes ? startParam : ''} required />
+                </div>
+                <div className="field">
+                  <label htmlFor="alert-end">Until</label>
+                  <input id="alert-end" name="endDate" type="date" min={todayIso()} defaultValue={hasPeriod && clashes ? endParam : ''} required />
+                </div>
+                <button type="submit" className="btn btn-ghost">
+                  Notify me if they free up
+                </button>
+                <p className="hint">
+                  We tell you once, for example when someone cancels. <Link href="/alerts">See my alerts</Link>
+                </p>
+              </form>
+            </details>
           ) : null}
         </aside>
       </div>

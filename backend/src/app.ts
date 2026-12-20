@@ -14,6 +14,7 @@ import Fastify from 'fastify';
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { accountRoutes } from './accounts/routes.js';
 import { adminUserRoutes } from './admin/users.routes.js';
+import { alertRoutes } from './alerts/routes.js';
 import { analyticsRoutes } from './analytics/routes.js';
 import { sessionRoutes } from './auth/device-session-routes.js';
 import { currentAccount, requireUser } from './auth/guards.js';
@@ -157,6 +158,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(insightRoutes, { prefix: '/api/v1' });
   await app.register(ownerProfileRoutes, { prefix: '/api/v1' });
   await app.register(publicCarRoutes, { prefix: '/api/v1' });
+  await app.register(alertRoutes, { prefix: '/api/v1' });
   await app.register(favouriteRoutes, { prefix: '/api/v1' });
   await app.register(adminCarRoutes, { prefix: '/api/v1' });
   await app.register(bookingRoutes, { prefix: '/api/v1' });

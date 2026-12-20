@@ -16,6 +16,7 @@ import { request } from './src/api';
 import { NavProvider, useNav, type Tab } from './src/nav';
 import { linkToRoute } from './src/push';
 import AccountScreen from './src/screens/AccountScreen';
+import AlertsScreen from './src/screens/AlertsScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import BookingPhotosScreen from './src/screens/BookingPhotosScreen';
 import BookingScreen from './src/screens/BookingScreen';
@@ -95,7 +96,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
   ];
 
   const activeTab: Tab | null =
-    route.name === 'car' || route.name === 'ownerProfile' || route.name === 'hubs'
+    route.name === 'car' || route.name === 'ownerProfile' || route.name === 'hubs' || route.name === 'alerts'
       ? 'cars'
       : route.name === 'booking' || route.name === 'chat' || route.name === 'bookingPhotos' || route.name === 'extend'
         ? 'bookings'
@@ -122,6 +123,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
     car: 'Car',
     ownerProfile: 'Owner profile',
     hubs: 'Pick-up hubs',
+    alerts: 'Availability alerts',
     favourites: 'Saved cars',
     bookings: 'My bookings',
     booking: 'Booking',
@@ -149,13 +151,16 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       screen = <CarsScreen />;
       break;
     case 'car':
-      screen = <CarScreen key={route.id} id={route.id} start={route.start} end={route.end} />;
+      screen = <CarScreen key={`${route.id}-${route.start ?? ''}-${route.end ?? ''}`} id={route.id} start={route.start} end={route.end} />;
       break;
     case 'ownerProfile':
       screen = <OwnerProfileScreen key={route.id} id={route.id} />;
       break;
     case 'hubs':
       screen = <HubsScreen />;
+      break;
+    case 'alerts':
+      screen = <AlertsScreen />;
       break;
     case 'favourites':
       screen = <FavouritesScreen />;
