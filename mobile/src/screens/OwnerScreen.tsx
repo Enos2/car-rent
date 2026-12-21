@@ -1,9 +1,10 @@
 // Project: Via Nostra
 // File: mobile/src/screens/OwnerScreen.tsx
-// Purpose: The owner's home in the app: what can be withdrawn, a way into the insights,
-//          their cars with their status (tap one to manage it, or add a new one), their
-//          latest bookings with their own share, a way to message the renter and, once the
-//          renter has the car, an earnings statement, and a way into the promotions.
+// Purpose: The owner's home in the app: a getting-started checklist (until the first car is live,
+//          with the next step as a button), what can be withdrawn, a way into the insights, their
+//          cars with their status (tap one to manage it, or add a new one), their latest bookings
+//          with their own share, a way to message the renter, see the condition photos and, once
+//          the renter has the car, an earnings statement, and a way into the promotions.
 //          Requesting payouts is done on the website.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -18,20 +19,31 @@ import type { OwnerBalance, OwnerBooking, OwnerCar } from '../types';
 import { Badge, Button, Card, Heading, Message, Muted, Spinner } from '../ui';
 import { CHAT_STATUSES, statusLabel } from './BookingScreen';
 
+type Checklist = {
+  steps: Array<{ key: string; title: string; done: boolean; waiting: boolean; detail: string }>;
+  doneCount: number;
+  total: number;
+  next: string | null;
+  complete: boolean;
+  car: { id: string; label: string } | null;
+};
+
 export default function OwnerScreen() {
   const nav = useNav();
   const [cars, setCars] = useState<OwnerCar[]>([]);
   const [balances, setBalances] = useState<OwnerBalance[]>([]);
   const [bookings, setBookings] = useState<OwnerBooking[]>([]);
+  const [checklist, setChecklist] = useState<Checklist | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
-    const [carResult, balanceResult, bookingResult] = await Promise.all([
+    const [carResult, balanceResult, bookingResult, checklistResult] = await Promise.all([
       request<{ items: OwnerCar[] }>('/cars/mine'),
       request<{ balances: OwnerBalance[] }>('/payouts/balance'),
       request<{ items: OwnerBooking[] }>('/bookings/owner?limit=5'),
+      request<Checklist>('/owner/checklist'),
     ]);
     const failed = [carResult, balanceResult, bookingResult].find((result) => !result.ok);
     setError(failed && !failed.ok ? describeError(failed.error) : '');
@@ -44,6 +56,7 @@ export default function OwnerScreen() {
     if (bookingResult.ok) {
       setBookings(bookingResult.data.items);
     }
+    setChecklist(checklistResult.ok && !checklistResult.data.complete ? checklistResult.data : null);
     setLoading(false);
     setRefreshing(false);
   }, []);
@@ -57,6 +70,20 @@ export default function OwnerScreen() {
   }
 
   const liveCount = cars.filter((car) => car.status === 'live').length;
+  const nextStep = checklist?.steps.find((step) => step.key === checklist.next) ?? null;
+
+  // Where the button of a checklist step goes in the app.
+  function openStep(key: string) {
+    if (key === 'identity') {
+      nav.push({ name: 'verify' });
+    } else if (key === 'email') {
+      nav.goTab('account');
+    } else if (key === 'car' || !checklist?.car) {
+      nav.push({ name: 'newCar' });
+    } else {
+      nav.push({ name: 'manageCar', id: checklist.car.id });
+    }
+  }
 
   return (
     <ScrollView
@@ -73,6 +100,40 @@ export default function OwnerScreen() {
     >
       <Heading>Owner</Heading>
       <Message text={error} tone="error" />
+
+      {checklist ? (
+        <Card>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ fontWeight: '800', color: colors.text, fontSize: 16 }}>Get your car live</Text>
+            <Muted>
+              {checklist.doneCount} of {checklist.total} done
+            </Muted>
+          </View>
+          <View style={{ height: 8, backgroundColor: colors.border, borderRadius: 4, marginVertical: 8, overflow: 'hidden' }}>
+            <View style={{ width: `${Math.round((checklist.doneCount / checklist.total) * 100)}%`, height: 8, backgroundColor: colors.primary }} />
+          </View>
+          {checklist.steps.map((step) => {
+            const isNext = step.key === checklist.next;
+            return (
+              <View key={step.key} style={{ flexDirection: 'row', paddingVertical: 4, opacity: step.done ? 0.6 : 1 }}>
+                <Text style={{ width: 24, color: colors.text }}>{step.done ? '✓' : step.waiting ? '⏳' : isNext ? '➜' : '○'}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontWeight: isNext ? '700' : '400' }}>{step.title}</Text>
+                  {isNext || (!step.done && step.waiting) ? <Muted>{step.detail}</Muted> : null}
+                </View>
+              </View>
+            );
+          })}
+          <View style={{ height: 8 }} />
+          {nextStep ? (
+            nextStep.waiting ? (
+              <Muted>There is nothing for you to do right now. We will tell you as soon as this step is done.</Muted>
+            ) : (
+              <Button title={nextStep.title} onPress={() => openStep(nextStep.key)} />
+            )
+          ) : null}
+        </Card>
+      ) : null}
 
       <Card>
         <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 6 }}>Your earnings</Text>
@@ -121,7 +182,7 @@ export default function OwnerScreen() {
                 <Muted>
                   {car.plateNumber} · {formatMoney(car.dailyPriceMinor, car.currency)} / day
                 </Muted>
-                <Muted>Tap to manage, block dates and renew insurance</Muted>
+                <Muted>Tap to manage, set prices, block dates and renew insurance</Muted>
               </Card>
             </Pressable>
           );
@@ -150,6 +211,7 @@ export default function OwnerScreen() {
               {CHAT_STATUSES.includes(booking.status) ? (
                 <View style={{ marginTop: 8 }}>
                   <Button title="Message the renter" kind="ghost" onPress={() => nav.push({ name: 'chat', bookingId: booking.id })} />
+                  <Button title="Condition photos" kind="ghost" onPress={() => nav.push({ name: 'bookingPhotos', bookingId: booking.id })} />
                 </View>
               ) : null}
               {hasStatement ? (

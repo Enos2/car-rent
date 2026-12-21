@@ -1,9 +1,10 @@
 // Project: Via Nostra
 // File: frontend/app/owner/page.tsx
-// Purpose: The owner dashboard: balance, live cars and latest bookings at a glance, ways
-//          into the insights and the price guide, and the list of the owner's cars with their
-//          status, a link to manage each one, to set its long-rental discounts and (for cars
-//          that can be booked) links to its calendar for blocking dates and to its insurance.
+// Purpose: The owner dashboard: a getting-started checklist (until the owner's first car is live,
+//          with the next step as a button), balance, live cars and latest bookings at a glance,
+//          ways into the insights and the price guide, and the list of the owner's cars with
+//          their status, a link to manage each one, to set its pricing and (for cars that can be
+//          booked) links to its calendar for blocking dates and to its insurance page.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -21,6 +22,14 @@ import { requireUser } from '@/lib/session';
 import type { OwnerBalance, OwnerBookingListResponse, OwnerCarItem } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Owner dashboard' };
+
+type Checklist = {
+  steps: Array<{ key: string; title: string; done: boolean; waiting: boolean; detail: string; link: string }>;
+  doneCount: number;
+  total: number;
+  next: string | null;
+  complete: boolean;
+};
 
 export default async function OwnerPage({
   searchParams,
@@ -43,16 +52,19 @@ export default async function OwnerPage({
     );
   }
 
-  const [cars, balance, bookings] = await Promise.all([
+  const [cars, balance, bookings, checklistResult] = await Promise.all([
     apiRequest<{ items: OwnerCarItem[] }>('/cars/mine', { token }),
     apiRequest<{ balances: OwnerBalance[] }>('/payouts/balance', { token }),
     apiRequest<OwnerBookingListResponse>('/bookings/owner?limit=5', { token }),
+    apiRequest<Checklist>('/owner/checklist', { token }),
   ]);
 
   const carList = cars.ok ? cars.data.items : [];
   const liveCount = carList.filter((car) => car.status === 'live').length;
   const balances = balance.ok ? balance.data.balances : [];
   const recent = bookings.ok ? bookings.data.items : [];
+  const checklist = checklistResult.ok && !checklistResult.data.complete ? checklistResult.data : null;
+  const nextStep = checklist?.steps.find((step) => step.key === checklist.next) ?? null;
 
   return (
     <div className="container page">
@@ -76,7 +88,50 @@ export default async function OwnerPage({
 
       <Flash notice={firstParam(query.notice)} error={firstParam(query.error)} />
 
-      {user.verificationStatus !== 'verified' ? (
+      {checklist ? (
+        <div className="form-panel" style={{ marginBottom: 20 }}>
+          <div className="section-head">
+            <h2 style={{ margin: 0 }}>Get your car live</h2>
+            <span className="hint">
+              {checklist.doneCount} of {checklist.total} done
+            </span>
+          </div>
+          <div style={{ height: 8, background: 'var(--border)', borderRadius: 4, overflow: 'hidden', margin: '8px 0 12px' }} aria-hidden="true">
+            <div style={{ width: `${Math.round((checklist.doneCount / checklist.total) * 100)}%`, height: 8, background: 'var(--primary, #1f6feb)' }} />
+          </div>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {checklist.steps.map((step) => {
+              const isNext = step.key === checklist.next;
+              return (
+                <li key={step.key} style={{ display: 'flex', gap: 10, padding: '6px 0', opacity: step.done ? 0.65 : 1 }}>
+                  <span aria-hidden="true" style={{ width: 22 }}>
+                    {step.done ? '✓' : step.waiting ? '⏳' : isNext ? '➜' : '○'}
+                  </span>
+                  <span>
+                    <strong>{step.title}</strong>
+                    {isNext || (!step.done && step.waiting) ? <p className="hint" style={{ margin: 0 }}>{step.detail}</p> : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {nextStep ? (
+            nextStep.waiting ? (
+              <p className="hint" style={{ marginTop: 12 }}>
+                There is nothing for you to do right now: we will tell you as soon as this step is done.
+              </p>
+            ) : (
+              <p style={{ marginTop: 12 }}>
+                <Link href={nextStep.link} className="btn btn-primary">
+                  {nextStep.title}
+                </Link>
+              </p>
+            )
+          ) : null}
+        </div>
+      ) : null}
+
+      {user.verificationStatus !== 'verified' && !checklist ? (
         <div className="callout">
           You must be verified before you can list a car. <Link href="/verify">Verify your identity</Link>
         </div>

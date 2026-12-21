@@ -3,8 +3,9 @@
 // Purpose: The public page of an owner: their name (a company's name, or only the first name of
 //          a person), whether they are verified, since when they have been a member, their
 //          rating from renters, how many rentals they completed, the latest reviews with the
-//          car each was for, and the cars they have that can be rented now. It shows nothing
-//          private: no email, no phone, no full name.
+//          car each was for, and the cars they have that can be rented now. It carries a title
+//          and description for link previews and search results. It shows nothing private: no
+//          email, no phone, no full name.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -12,8 +13,6 @@ import { notFound } from 'next/navigation';
 import Stars from '@/components/Stars';
 import { apiRequest } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
-
-export const metadata: Metadata = { title: 'Owner profile' };
 
 type Profile = {
   owner: { id: string; displayName: string; accountType: 'individual' | 'company'; memberSince: string; verified: boolean };
@@ -42,6 +41,24 @@ type Profile = {
 
 function memberSince(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+// The title and description shown in search results and when the page's link is shared.
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const result = await apiRequest<Profile>(`/owners/${encodeURIComponent(id)}?limit=1`);
+  if (!result.ok) {
+    return { title: 'Owner profile' };
+  }
+  const { owner, rating, cars, completedRentals } = result.data;
+  const title = `${owner.displayName}: cars to rent on Via Nostra`;
+  const rated = rating.average !== null ? `Rated ${rating.average} from ${rating.count} ${rating.count === 1 ? 'review' : 'reviews'}. ` : '';
+  const description = `${rated}${completedRentals} ${completedRentals === 1 ? 'rental' : 'rentals'} completed, ${cars.length} ${cars.length === 1 ? 'car' : 'cars'} to rent now.`;
+  return {
+    title,
+    description,
+    openGraph: { title, description, siteName: 'Via Nostra', type: 'profile' },
+  };
 }
 
 export default async function OwnerProfilePage({ params }: { params: Promise<{ id: string }> }) {

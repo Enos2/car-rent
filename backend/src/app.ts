@@ -41,6 +41,7 @@ import { resumeBlockedReason } from './insurance/watch.js';
 import { mfaRoutes } from './mfa/routes.js';
 import { mfaResetRoutes } from './mfa/reset-routes.js';
 import { notificationRoutes } from './notifications/routes.js';
+import { onboardingRoutes } from './onboarding/routes.js';
 import { todayRoutes } from './operations/routes.js';
 import { ownerProfileRoutes } from './owners/routes.js';
 import { paymentRoutes } from './payments/routes.js';
@@ -53,6 +54,7 @@ import { pushRoutes } from './push/routes.js';
 import { receiptRoutes } from './receipts/routes.js';
 import { reportRoutes } from './reports/routes.js';
 import { reviewRoutes } from './reviews/routes.js';
+import { sitemapRoutes } from './sitemap/routes.js';
 import { verificationRoutes } from './verification/routes.js';
 
 // Routes that need a confirmed email address before they can be used.
@@ -151,6 +153,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(hubRoutes, { prefix: '/api/v1' });
   await app.register(verificationRoutes, { prefix: '/api/v1' });
   await app.register(adminUserRoutes, { prefix: '/api/v1' });
+  await app.register(onboardingRoutes, { prefix: '/api/v1' });
   await app.register(ownerCarRoutes, { prefix: '/api/v1' });
   await app.register(carBlockRoutes, { prefix: '/api/v1' });
   await app.register(insuranceRoutes, { prefix: '/api/v1' });
@@ -158,6 +161,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(insightRoutes, { prefix: '/api/v1' });
   await app.register(ownerProfileRoutes, { prefix: '/api/v1' });
   await app.register(publicCarRoutes, { prefix: '/api/v1' });
+  await app.register(sitemapRoutes, { prefix: '/api/v1' });
   await app.register(alertRoutes, { prefix: '/api/v1' });
   await app.register(favouriteRoutes, { prefix: '/api/v1' });
   await app.register(adminCarRoutes, { prefix: '/api/v1' });
