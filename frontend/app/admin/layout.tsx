@@ -12,6 +12,7 @@ import './ops.css';
 const LINKS = [
   { href: '/admin', label: 'Overview', permission: null },
   { href: '/admin/today', label: 'Today', permission: 'bookings.read' },
+  { href: '/admin/stuck', label: 'Stuck work', permission: null },
   { href: '/admin/verifications', label: 'Verifications', permission: 'verification.review' },
   { href: '/admin/cars', label: 'Cars', permission: 'cars.review' },
   { href: '/admin/insurance', label: 'Insurance renewals', permission: 'cars.review' },

@@ -4,9 +4,10 @@
 //          requests. Every 30 seconds it asks the payment provider about payments whose
 //          confirmation never arrived, every minute it cancels unpaid bookings whose
 //          payment window has passed, every 5 minutes it tells renters whose availability
-//          alerts came true, every hour it sends the booking reminders and watches the cars'
-//          insurance (warning owners and pausing cars whose insurance ended), and every day it
-//          removes old app sessions. Shuts down cleanly when stopped.
+//          alerts came true, every hour it sends the booking reminders, watches the cars'
+//          insurance (warning owners and pausing cars whose insurance ended) and tells staff
+//          and owners about work that has been stuck too long, and every day it removes old app
+//          sessions. Shuts down cleanly when stopped.
 
 import { runAvailabilityAlerts } from './alerts/service.js';
 import { buildApp } from './app.js';
@@ -17,6 +18,7 @@ import { config } from './config.js';
 import { pool, runMigrations } from './db.js';
 import { runInsuranceWatch } from './insurance/watch.js';
 import { reconcilePendingPayments } from './payments/reconcile.js';
+import { runStuckWatch } from './stuck/service.js';
 
 const app = await buildApp();
 const timers: NodeJS.Timeout[] = [];
@@ -49,6 +51,16 @@ function watchInsurance(): void {
     .then((counts) => {
       if (counts.warned + counts.paused > 0) {
         app.log.info(counts, 'Insurance watch');
+      }
+    })
+    .catch((error: unknown) => app.log.error(error));
+}
+
+function watchStuckWork(): void {
+  runStuckWatch()
+    .then((counts) => {
+      if (counts.carReview + counts.carDropoff + counts.paymentReview + counts.overdueReturn > 0) {
+        app.log.info(counts, 'Stuck work alerts sent');
       }
     })
     .catch((error: unknown) => app.log.error(error));
@@ -104,6 +116,8 @@ try {
   every(3_600_000, sendReminders);
   watchInsurance();
   every(3_600_000, watchInsurance);
+  watchStuckWork();
+  every(3_600_000, watchStuckWork);
   cleanUpSessions();
   every(86_400_000, cleanUpSessions);
 
