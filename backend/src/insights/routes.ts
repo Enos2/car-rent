@@ -1,17 +1,22 @@
 // Project: Via Nostra
 // File: backend/src/insights/routes.ts
-// Purpose: Two things for owners. Their insights: what they earned and how many rentals they
-//          had in each of the last months, the totals, and for each car its rentals, its
-//          earnings and how busy it was over the last 90 days (earnings are what the owner
-//          actually received, counted when the renter confirmed receiving the car; months
-//          run on Nairobi time). And a price guide: what similar live cars charge per day,
-//          widening from the same make and model until at least 3 cars match.
+// Purpose: Three things for owners. Their insights: what they earned and how many rentals they had in
+//          each of the last months, the totals, and for each car its rentals, its earnings and how
+//          busy it was over the last 90 days (earnings are what the owner actually received, counted
+//          when the renter confirmed receiving the car; months run on Nairobi time). A price guide:
+//          what similar live cars charge per day, widening from the same make and model until at
+//          least 3 cars match. And their earnings as a CSV file for a year, one line per booking
+//          that paid them (rentals, late-return fees, damage payments and cancellation
+//          compensation), for their accountant.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { currentAccount, requireUser } from '../auth/guards.js';
 import { pool } from '../db.js';
+import { toCsv } from '../export/csv.js';
+import type { CsvValue } from '../export/csv.js';
 import { sendError, sendValidationError } from '../http.js';
+import { nairobiToday } from '../late/fees.js';
 import { lastMonths } from './months.js';
 
 const querySchema = z.object({
@@ -26,9 +31,24 @@ const guideQuery = z.object({
   currency: z.string().trim().length(3).toUpperCase().default('KES'),
 });
 
+const earningsQuery = z.object({
+  year: z.coerce.number().int().min(2020).max(2100).optional(),
+  currency: z.string().trim().length(3).toUpperCase().optional(),
+});
+
 const TODAY = `(now() AT TIME ZONE 'Africa/Nairobi')::date`;
 const WINDOW_DAYS = 90;
 const ENOUGH = 3;
+
+const STATUS_TEXT: Record<string, string> = {
+  completed: 'Completed',
+  in_progress: 'Rental in progress',
+  handed_over: 'Car handed over',
+  confirmed: 'Confirmed',
+  cancelled: 'Cancelled (compensation)',
+  pending_payment: 'Waiting for payment',
+  expired: 'Expired',
+};
 
 type GuideScope = 'same_model_city' | 'same_model' | 'same_make_city' | 'same_make' | 'same_city' | 'all';
 
@@ -140,6 +160,66 @@ export async function insightRoutes(app: FastifyInstance): Promise<void> {
         occupancyPercent: Math.min(100, Math.round((car.rentedDays / WINDOW_DAYS) * 100)),
       })),
     };
+  });
+
+  // The owner's earnings of a year as a CSV file: every booking that paid the owner, with what it paid.
+  app.get('/owner/earnings.csv', { preHandler: requireUser }, async (request, reply) => {
+    const account = currentAccount(request);
+    if (!account.roles.includes('owner')) {
+      return sendError(reply, 403, 'Forbidden', 'Only owner accounts have earnings');
+    }
+    const query = earningsQuery.safeParse(request.query);
+    if (!query.success) {
+      return sendValidationError(reply, query.error);
+    }
+    const year = query.data.year ?? Number(nairobiToday().slice(0, 4));
+
+    // Everything credited to the owner for a booking in that year (Nairobi time). Payouts are not
+    // earnings, so they never appear here.
+    const result = await pool.query<{
+      id: string;
+      make: string;
+      model: string;
+      plate: string;
+      status: string;
+      currency: string;
+      earned: number;
+      date: string;
+    }>(
+      `SELECT b.id, c.make, c.model, c.plate_number AS plate, b.status::text AS status, e.currency,
+              (-SUM(e.amount_minor))::float8 AS earned,
+              to_char(max(e.created_at) AT TIME ZONE 'Africa/Nairobi', 'YYYY-MM-DD') AS date
+       FROM ledger_entries e
+       JOIN ledger_transactions t ON t.id = e.transaction_id
+       JOIN bookings b ON b.id = t.booking_id
+       JOIN cars c ON c.id = b.car_id
+       WHERE e.user_id = $1 AND e.account::text = 'owner_payable' AND e.amount_minor < 0
+         AND t.kind::text <> 'payout_rejected'
+         AND e.created_at >= ((($2::text || '-01-01')::date)::timestamp AT TIME ZONE 'Africa/Nairobi')
+         AND e.created_at <  ((($3::text || '-01-01')::date)::timestamp AT TIME ZONE 'Africa/Nairobi')
+         AND ($4::text IS NULL OR trim(e.currency) = $4::text)
+       GROUP BY b.id, c.make, c.model, c.plate_number, b.status, e.currency
+       ORDER BY max(e.created_at), b.id`,
+      [account.id, String(year), String(year + 1), query.data.currency ?? null],
+    );
+
+    const rows: CsvValue[][] = [['Date', 'Booking', 'Car', 'Plate', 'Status', 'Amount earned', 'Currency']];
+    for (const row of result.rows) {
+      rows.push([
+        row.date,
+        row.id.slice(0, 8),
+        `${row.make} ${row.model}`,
+        row.plate,
+        STATUS_TEXT[row.status] ?? row.status,
+        row.earned / 100,
+        row.currency.trim(),
+      ]);
+    }
+    return reply
+      .header('Content-Type', 'text/csv; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="via-nostra-earnings-${year}.csv"`)
+      .header('Cache-Control', 'private, no-store')
+      .send(toCsv(rows));
   });
 
   // What do similar cars charge per day? Starts with the same make and model and widens until

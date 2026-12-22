@@ -1,10 +1,10 @@
 // Project: Via Nostra
 // File: frontend/app/owner/insights/page.tsx
 // Purpose: The owner's insights page: what they earned and how many rentals they had in each
-//          of the last months (as a simple chart), the totals, and for each car its rentals,
-//          its earnings and how busy it was over the last 90 days. Earnings are what the owner
-//          received, after Via Nostra's commission, counted when the renter confirmed
-//          receiving the car.
+//          of the last months (as a simple chart), the totals, for each car its rentals, its
+//          earnings and how busy it was over the last 90 days, and a download of their earnings
+//          for a year as a CSV file for their accountant. Earnings are what the owner received,
+//          after Via Nostra's commission, counted when the renter confirmed receiving the car.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -74,6 +74,7 @@ export default async function InsightsPage({
   }
   const data = result.data;
   const maxEarned = Math.max(1, ...data.months.map((row) => row.earnedMinor));
+  const thisYear = new Date().getFullYear();
 
   return (
     <div className="container page">
@@ -206,6 +207,23 @@ export default async function InsightsPage({
         received the car. A car with few busy days may need a lower price, better photos or fewer blocked
         dates.
       </p>
+
+      <div className="form-panel">
+        <h2>Download earnings for your accountant</h2>
+        <p className="hint">
+          A spreadsheet (CSV) with one line for every booking that paid you in the year: the date, the booking, the car, and what
+          you earned (rental income, late-return fees, damage payments and cancellation compensation). Open it in Excel or Google
+          Sheets. Payouts are not in it, so the same money is never counted twice.
+        </p>
+        <div className="actions">
+          <a href={`/owner/earnings?year=${thisYear}`} className="btn btn-primary">
+            Earnings {thisYear} (CSV)
+          </a>
+          <a href={`/owner/earnings?year=${thisYear - 1}`} className="btn btn-ghost">
+            Earnings {thisYear - 1} (CSV)
+          </a>
+        </div>
+      </div>
     </div>
   );
 }
