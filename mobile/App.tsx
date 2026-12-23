@@ -39,6 +39,7 @@ import OwnerScreen from './src/screens/OwnerScreen';
 import PromotionsScreen from './src/screens/PromotionsScreen';
 import ReceiptScreen from './src/screens/ReceiptScreen';
 import ReviewsScreen from './src/screens/ReviewsScreen';
+import TripsScreen from './src/screens/TripsScreen';
 import VerifyScreen from './src/screens/VerifyScreen';
 import { SessionProvider, useSession } from './src/session';
 import { colors } from './src/theme';
@@ -98,7 +99,11 @@ function Shell({ isOwner }: { isOwner: boolean }) {
   const activeTab: Tab | null =
     route.name === 'car' || route.name === 'ownerProfile' || route.name === 'hubs' || route.name === 'alerts'
       ? 'cars'
-      : route.name === 'booking' || route.name === 'chat' || route.name === 'bookingPhotos' || route.name === 'extend'
+      : route.name === 'booking' ||
+          route.name === 'chat' ||
+          route.name === 'bookingPhotos' ||
+          route.name === 'extend' ||
+          route.name === 'trips'
         ? 'bookings'
         : route.name === 'receipt'
           ? route.kind === 'payment'
@@ -124,6 +129,7 @@ function Shell({ isOwner }: { isOwner: boolean }) {
     ownerProfile: 'Owner profile',
     hubs: 'Pick-up hubs',
     alerts: 'Availability alerts',
+    trips: 'My trips',
     favourites: 'Saved cars',
     bookings: 'My bookings',
     booking: 'Booking',
@@ -161,6 +167,9 @@ function Shell({ isOwner }: { isOwner: boolean }) {
       break;
     case 'alerts':
       screen = <AlertsScreen />;
+      break;
+    case 'trips':
+      screen = <TripsScreen />;
       break;
     case 'favourites':
       screen = <FavouritesScreen />;

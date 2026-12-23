@@ -1,7 +1,8 @@
 // Project: Via Nostra
 // File: mobile/src/screens/BookingsScreen.tsx
-// Purpose: The person's bookings, newest first, each with its status. Tapping one opens
-//          it, where they pay, confirm receipt or cancel.
+// Purpose: The person's bookings, newest first, each with its status, with buttons to the summary of
+//          their trips and to their availability alerts. Tapping a booking opens it, where they pay,
+//          confirm receipt, extend or cancel.
 
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
@@ -10,7 +11,7 @@ import { formatDate, formatMoney } from '../format';
 import { useNav } from '../nav';
 import { colors } from '../theme';
 import type { BookingItem } from '../types';
-import { Badge, Card, Message, Muted, Spinner } from '../ui';
+import { Badge, Button, Card, Message, Muted, Spinner } from '../ui';
 import { statusLabel } from './BookingScreen';
 
 export default function BookingsScreen() {
@@ -46,7 +47,14 @@ export default function BookingsScreen() {
         setRefreshing(true);
         void load();
       }}
-      ListHeaderComponent={<Message text={error} tone="error" />}
+      ListHeaderComponent={
+        <View>
+          <Message text={error} tone="error" />
+          <Button title="My trips summary" kind="ghost" onPress={() => nav.push({ name: 'trips' })} />
+          <Button title="My availability alerts" kind="ghost" onPress={() => nav.push({ name: 'alerts' })} />
+          <View style={{ height: 8 }} />
+        </View>
+      }
       ListEmptyComponent={loading ? <Spinner /> : <Muted>You have no bookings yet. Browse cars to book one.</Muted>}
       renderItem={({ item }) => {
         const label = statusLabel(item.status);

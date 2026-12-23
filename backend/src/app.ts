@@ -56,6 +56,7 @@ import { reportRoutes } from './reports/routes.js';
 import { reviewRoutes } from './reviews/routes.js';
 import { sitemapRoutes } from './sitemap/routes.js';
 import { stuckRoutes } from './stuck/routes.js';
+import { tripRoutes } from './trips/routes.js';
 import { verificationRoutes } from './verification/routes.js';
 
 // Routes that need a confirmed email address before they can be used.
@@ -147,6 +148,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(authRoutes, { prefix: '/api/v1' });
   await app.register(sessionRoutes, { prefix: '/api/v1' });
   await app.register(accountRoutes, { prefix: '/api/v1' });
+  await app.register(tripRoutes, { prefix: '/api/v1' });
   await app.register(pushRoutes, { prefix: '/api/v1' });
   await app.register(mfaRoutes, { prefix: '/api/v1' });
   await app.register(mfaResetRoutes, { prefix: '/api/v1' });
