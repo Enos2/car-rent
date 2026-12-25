@@ -18,6 +18,7 @@ const LINKS = [
   { href: '/admin/insurance', label: 'Insurance renewals', permission: 'cars.review' },
   { href: '/admin/bookings', label: 'Bookings', permission: 'bookings.read' },
   { href: '/admin/overdue', label: 'Overdue returns', permission: 'bookings.read' },
+  { href: '/admin/support', label: 'Support messages', permission: 'support.handle' },
   { href: '/admin/disputes', label: 'Disputes', permission: 'support.handle' },
   { href: '/admin/payouts', label: 'Payouts', permission: 'finance.read' },
   { href: '/admin/refunds', label: 'Refunds to send', permission: 'finance.read' },

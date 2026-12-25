@@ -58,6 +58,7 @@ import { sitemapRoutes } from './sitemap/routes.js';
 import { stuckRoutes } from './stuck/routes.js';
 import { tripRoutes } from './trips/routes.js';
 import { verificationRoutes } from './verification/routes.js';
+import { supportRoutes } from './support/routes.js';
 
 // Routes that need a confirmed email address before they can be used.
 const EMAIL_CONFIRMED_ROUTES = new Set<string>([
@@ -187,6 +188,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(analyticsRoutes, { prefix: '/api/v1' });
   await app.register(stuckRoutes, { prefix: '/api/v1' });
   await app.register(todayRoutes, { prefix: '/api/v1' });
+  await app.register(supportRoutes, { prefix: '/api/v1' });
 
   return app;
 }

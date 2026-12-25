@@ -14,6 +14,8 @@ export type PublicUser = {
   companyName: string | null;
   roles: string[];
   permissions: string[];
+  mfaEnabled?: boolean;
+  mfaSetupRequired?: boolean;
   verificationStatus: 'unverified' | 'pending' | 'verified' | 'rejected';
   createdAt: string;
 };

@@ -27,6 +27,7 @@ export default function robots(): MetadataRoute.Robots {
           '/notifications',
           '/disputes',
           '/verify',
+          '/files',
           '/login',
           '/register',
           '/reset-password',

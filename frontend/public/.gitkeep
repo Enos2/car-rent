@@ -1,0 +1,6 @@
+# Project: Via Nostra
+# File: frontend/public/.gitkeep
+# Purpose: Keeps the public folder in Git, because the Docker build copies it.
+
+# File: frontend/public/.gitkeep
+# END OF FILE

@@ -71,7 +71,7 @@ export function pickMainCar(cars: ChecklistCar[]): ChecklistCar | null {
 // What is still missing before a car can be sent for review.
 export function missingMaterials(car: ChecklistCar): string[] {
   const missing = REQUIRED_DOCUMENTS.filter((type) => !car.documents.includes(type));
-  const parts = missing.map((type) => (type === 'logbook' ? 'the logbook' : type === 'registration' ? 'the registration' : 'the insurance'));
+  const parts: string[] = missing.map((type) => (type === 'logbook' ? 'the logbook' : type === 'registration' ? 'the registration' : 'the insurance'));
   const photosShort = Math.max(0, MIN_PHOTOS - car.photos);
   if (photosShort > 0) {
     parts.push(`${photosShort} more ${photosShort === 1 ? 'photo' : 'photos'} (at least ${MIN_PHOTOS} are needed)`);

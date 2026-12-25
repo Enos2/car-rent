@@ -34,6 +34,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <span>&copy; {new Date().getFullYear()} Via Nostra. Our road.</span>
             <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
               <Link href="/blog">Blog</Link>
+              <Link href="/how-it-works">How it works</Link>
+              <Link href="/earn">Earn with your car</Link>
+              <Link href="/help">Help</Link>
               <Link href="/legal/terms">Terms</Link>
               <Link href="/legal/rules">Rental rules</Link>
               <Link href="/legal/privacy">Privacy</Link>
