@@ -1,0 +1,9 @@
+<!-- Project: Via Nostra -->
+<!-- File: frontend/app/icon.svg -->
+<!-- Purpose: The icon in the browser tab and on a phone's home screen. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#0e7c86"/>
+  <path d="M14 18l11 28 7-18 7 18 11-28" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<!-- File: frontend/app/icon.svg -->
+<!-- END OF FILE -->
