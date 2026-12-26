@@ -10,6 +10,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDaysIso, todayIso } from '../../src/bookings/rules.js';
+import { pool } from '../../src/db.js';
 import { nairobiToday } from '../../src/late/fees.js';
 import {
   api,
@@ -129,6 +130,9 @@ describe.skipIf(!testDatabaseConfigured)('renter trips', () => {
     const later = (await book(s, s.carB.id, 10, 11)).body.booking.id as string;
     expect((await api(app, { method: 'POST', url: `/bookings/${later}/pay`, token: s.tokens.renter })).status).toBe(200);
     expect((await api(app, { method: 'POST', url: `/bookings/${later}/cancel`, token: s.tokens.renter, body: { reason: 'My plans changed' } })).status).toBe(200);
+    // It was booked well ahead to get a full refund. Late in December that date is next year, so
+    // move the cancelled booking into the year being listed.
+    await pool.query('UPDATE bookings SET start_date = $2, end_date = $3 WHERE id = $1', [later, todayIso(), addDaysIso(todayIso(), 1)]);
 
     const underWay = (await book(s, s.carB.id, 0, 1)).body.booking.id as string;
     await takeTheCar(s, underWay);

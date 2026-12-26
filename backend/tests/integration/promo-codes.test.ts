@@ -91,6 +91,15 @@ describe.skipIf(!testDatabaseConfigured)('discount codes', () => {
       body: { carId, startDate: day(start), endDate: day(end), code },
     });
 
+  // The renter is never sent the commission or the owner's share, so read them from the database.
+  async function shares(bookingId: string) {
+    const result = await pool.query<{ commission: number; owner: number }>(
+      `SELECT commission_minor::int AS commission, owner_share_minor::int AS owner FROM bookings WHERE id = $1`,
+      [bookingId],
+    );
+    return result.rows[0];
+  }
+
   it('lowers the renter\'s price, keeps the owner\'s share, shows on receipts, and keeps the books balanced', async () => {
     const s = await setup();
     expect((await makeCode(s.tokens.finance, { code: 'WELCOME15' })).status).toBe(201);
@@ -103,10 +112,9 @@ describe.skipIf(!testDatabaseConfigured)('discount codes', () => {
       discountMinor: 700,
       subtotalMinor: 4300,
       depositMinor: 20000,
-      commissionMinor: 300,
-      ownerShareMinor: 4000,
       promoCode: 'WELCOME15',
     });
+    expect(await shares(booking.id)).toEqual({ commission: 300, owner: 4000 });
     expect(created.body.payment.amountDueMinor).toBe(24300);
 
     expect((await api(app, { method: 'POST', url: `/bookings/${booking.id}/pay`, token: s.tokens.renter })).status).toBe(200);
@@ -147,16 +155,19 @@ describe.skipIf(!testDatabaseConfigured)('discount codes', () => {
     await makeCode(s.tokens.finance, { code: 'HUGE5000', kind: 'fixed', percent: undefined, amountMinor: 500_000, currency: 'USD' });
 
     const small = await book(s.tokens.renter, s.car.id, 3, 4, 'SAVE300');
-    expect(small.body.booking).toMatchObject({ discountMinor: 300, subtotalMinor: 4700, commissionMinor: 700, ownerShareMinor: 4000 });
+    expect(small.body.booking).toMatchObject({ discountMinor: 300, subtotalMinor: 4700 });
+    expect(await shares(small.body.booking.id)).toEqual({ commission: 700, owner: 4000 });
 
     const huge = await book(s.tokens.other, s.car.id, 6, 7, 'HUGE5000');
-    expect(huge.body.booking).toMatchObject({ discountMinor: 900, subtotalMinor: 4100, commissionMinor: 100, ownerShareMinor: 4000 });
+    expect(huge.body.booking).toMatchObject({ discountMinor: 900, subtotalMinor: 4100 });
+    expect(await shares(huge.body.booking.id)).toEqual({ commission: 100, owner: 4000 });
   });
 
   it('books without a code exactly as before', async () => {
     const s = await setup();
     const plain = await book(s.tokens.renter, s.car.id, 3, 4);
-    expect(plain.body.booking).toMatchObject({ discountMinor: 0, subtotalMinor: 5000, commissionMinor: 1000, ownerShareMinor: 4000, promoCode: null });
+    expect(plain.body.booking).toMatchObject({ discountMinor: 0, subtotalMinor: 5000, promoCode: null });
+    expect(await shares(plain.body.booking.id)).toEqual({ commission: 1000, owner: 4000 });
     const blank = await book(s.tokens.other, s.car.id, 6, 7, '   ');
     expect(blank.status).toBe(201);
   });

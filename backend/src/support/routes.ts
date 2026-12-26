@@ -1,14 +1,15 @@
 // Project: Via Nostra
 // File: backend/src/support/routes.ts
 // Purpose: Anyone, logged in or not, can send a message to support. Staff who handle support
-//          list the messages and mark them resolved. The sender gets an email saying the
+//          list the messages, answer them by email or mark them resolved. The sender gets an email saying the
 //          message arrived; it repeats nothing they typed, so the form cannot be used
 //          to send other people text. Support agents and super admins are notified.
+//          A logged-in person with a confirmed email sees their own messages and answers.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { recordAudit } from '../audit/audit.js';
-import { currentAccount, requirePermission } from '../auth/guards.js';
+import { currentAccount, requirePermission, requireUser } from '../auth/guards.js';
 import { pool } from '../db.js';
 import { idParamSchema, paginationSchema, sendError, sendValidationError } from '../http.js';
 import { sendEmail } from '../mail/mailer.js';
@@ -23,6 +24,8 @@ const messageSchema = z.strictObject({
   subject: z.string().trim().min(3).max(150),
   message: z.string().trim().min(10).max(3000),
 });
+
+const replySchema = z.strictObject({ reply: z.string().trim().min(2).max(3000) });
 
 const listSchema = paginationSchema.extend({ status: z.enum(['open', 'resolved']).default('open') });
 
@@ -76,6 +79,21 @@ export async function supportRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(201).send({ received: true });
   });
 
+  // Messages are matched by email address, so only a confirmed address may read them.
+  app.get('/account/support', { preHandler: requireUser }, async (request, reply) => {
+    const account = currentAccount(request);
+    if (!account.emailVerifiedAt) {
+      return sendError(reply, 403, 'Forbidden', 'Please confirm your email address first.');
+    }
+    const result = await pool.query(
+      `SELECT id, subject, message, reply, created_at AS "createdAt", resolved_at AS "resolvedAt"
+       FROM support_requests WHERE email = $1
+       ORDER BY created_at DESC, id LIMIT 50`,
+      [account.email.toLowerCase()],
+    );
+    return { items: result.rows };
+  });
+
   app.get('/admin/support', { preHandler: requirePermission('support.handle') }, async (request, reply) => {
     const query = listSchema.safeParse(request.query);
     if (!query.success) {
@@ -83,13 +101,48 @@ export async function supportRoutes(app: FastifyInstance): Promise<void> {
     }
     const { status, limit, offset } = query.data;
     const result = await pool.query(
-      `SELECT id, name, email, subject, message, created_at AS "createdAt", resolved_at AS "resolvedAt"
+      `SELECT id, name, email, subject, message, reply, created_at AS "createdAt", resolved_at AS "resolvedAt"
        FROM support_requests
        WHERE (resolved_at IS NOT NULL) = $1
        ORDER BY created_at, id LIMIT $2 OFFSET $3`,
       [status === 'resolved', limit, offset],
     );
     return { items: result.rows };
+  });
+
+  // Answering also resolves the message, so two people cannot answer it twice.
+  app.post('/admin/support/:id/reply', { preHandler: requirePermission('support.handle') }, async (request, reply) => {
+    const params = idParamSchema.safeParse(request.params);
+    if (!params.success) {
+      return sendValidationError(reply, params.error);
+    }
+    const body = replySchema.safeParse(request.body);
+    if (!body.success) {
+      return sendValidationError(reply, body.error);
+    }
+    const actor = currentAccount(request);
+    const updated = await pool.query<{ email: string }>(
+      `UPDATE support_requests SET reply = $3, resolved_at = now(), resolved_by = $2
+       WHERE id = $1 AND resolved_at IS NULL RETURNING email`,
+      [params.data.id, actor.id, body.data.reply],
+    );
+    const row = updated.rows[0];
+    if (!row) {
+      return sendError(reply, 404, 'Not Found', 'No open message was found');
+    }
+    await sendEmail({
+      to: row.email,
+      subject: 'Our answer to your message - Via Nostra',
+      text: ['Hello,', '', body.data.reply, '', 'Via Nostra'].join('\n'),
+    });
+    await recordAudit({
+      actorId: actor.id,
+      action: 'support.replied',
+      entityType: 'support_request',
+      entityId: params.data.id,
+      ip: request.ip,
+    });
+    return { sent: true };
   });
 
   app.post('/admin/support/:id/resolve', { preHandler: requirePermission('support.handle') }, async (request, reply) => {

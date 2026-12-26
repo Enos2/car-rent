@@ -6,6 +6,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Field from '@/components/Field';
 import Flash from '@/components/Flash';
+import { getCurrentUser } from '@/lib/session';
 import { sendSupportMessageAction } from './actions';
 
 export const metadata: Metadata = { title: 'Help and contact' };
@@ -36,6 +37,7 @@ export default async function HelpPage({
   searchParams: Promise<{ notice?: string; error?: string }>;
 }) {
   const { notice, error } = await searchParams;
+  const user = await getCurrentUser();
 
   return (
     <div className="container page">
@@ -55,8 +57,13 @@ export default async function HelpPage({
 
       <form action={sendSupportMessageAction} className="form-panel">
         <h2>Send us a message</h2>
-        <Field label="Your name" name="name" required minLength={2} maxLength={100} autoComplete="name" />
-        <Field label="Your email" name="email" type="email" required maxLength={200} autoComplete="email" />
+        {user ? (
+          <p className="hint">
+            <Link href="/account/support">See your earlier messages and our answers</Link>
+          </p>
+        ) : null}
+        <Field label="Your name" name="name" defaultValue={user?.fullName} required minLength={2} maxLength={100} autoComplete="name" />
+        <Field label="Your email" name="email" type="email" defaultValue={user?.email} required maxLength={200} autoComplete="email" />
         <Field label="Subject" name="subject" required minLength={3} maxLength={150} />
         <Field label="Message" name="message" rows={6} required maxLength={3000} hint="At least 10 characters." />
         <button type="submit" className="btn">

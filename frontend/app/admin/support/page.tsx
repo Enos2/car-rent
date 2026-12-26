@@ -4,16 +4,17 @@
 //          answer, and the ones already resolved.
 
 import type { Metadata } from 'next';
+import Field from '@/components/Field';
 import Flash from '@/components/Flash';
 import StatusTabs from '@/components/StatusTabs';
 import { apiRequest } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { requireStaff } from '@/lib/session';
-import { resolveSupportAction } from './actions';
+import { replySupportAction, resolveSupportAction } from './actions';
 
 export const metadata: Metadata = { title: 'Support messages' };
 
-type Message = { id: string; name: string; email: string; subject: string; message: string; createdAt: string };
+type Message = { id: string; name: string; email: string; subject: string; message: string; reply: string | null; createdAt: string };
 
 const TABS = [
   { value: 'open', label: 'Waiting for an answer' },
@@ -47,9 +48,21 @@ export default async function AdminSupportPage({
               <p style={{ whiteSpace: 'pre-wrap' }}>{item.message}</p>
               <input type="hidden" name="id" value={item.id} />
               {current === 'open' ? (
-                <button type="submit" className="btn btn-small">
-                  Mark as resolved
-                </button>
+                <>
+                  <Field label="Your answer" name="reply" rows={4} maxLength={3000} />
+                  <div className="actions">
+                    <button type="submit" className="btn btn-small" formAction={replySupportAction}>
+                      Send answer
+                    </button>
+                    <button type="submit" className="btn btn-ghost btn-small">
+                      Resolve without answering
+                    </button>
+                  </div>
+                </>
+              ) : item.reply ? (
+                <p className="callout" style={{ whiteSpace: 'pre-wrap' }}>
+                  {item.reply}
+                </p>
               ) : null}
             </form>
           ))

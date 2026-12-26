@@ -60,6 +60,8 @@ describe.skipIf(!testDatabaseConfigured)('two-factor login', () => {
     expect(setup.status).toBe(200);
     expect(setup.body.qrDataUrl).toMatch(/^data:image\/png;base64,/);
     const secret = setup.body.secret as string;
+    // Older logins end by whole seconds, so let the second of the first login pass.
+    await new Promise((done) => setTimeout(done, 1100));
     const enabled = await api(app, {
       method: 'POST',
       url: '/account/mfa/enable',

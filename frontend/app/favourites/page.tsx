@@ -2,6 +2,7 @@
 // File: frontend/app/favourites/page.tsx
 // Purpose: The person's saved cars, newest first. Only cars that can be booked right now
 //          are listed, so a car that was paused or removed disappears by itself.
+//          Ticked cars can be compared side by side.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -52,11 +53,23 @@ export default async function FavouritesPage({
           </Link>
         </div>
       ) : (
-        <div className="car-grid">
-          {result.data.items.map((car) => (
-            <CarCard key={car.id} car={car} />
-          ))}
-        </div>
+        <form action="/compare" method="get">
+          <div className="car-grid">
+            {result.data.items.map((car) => (
+              <div key={car.id}>
+                <CarCard car={car} />
+                <label className="hint">
+                  <input type="checkbox" name="id" value={car.id} /> Compare
+                </label>
+              </div>
+            ))}
+          </div>
+          <div className="actions">
+            <button type="submit" className="btn">
+              Compare selected (2 or 3)
+            </button>
+          </div>
+        </form>
       )}
 
       {result.ok ? (

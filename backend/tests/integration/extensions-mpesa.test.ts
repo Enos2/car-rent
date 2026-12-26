@@ -155,7 +155,7 @@ describe.skipIf(!testDatabaseConfigured)('extending a rental with M-Pesa', () =>
   }
   type Rental = Awaited<ReturnType<typeof rental>>;
 
-  const start = (s: Rental, end: number, phone: string | undefined = '0712 345 678') =>
+  const start = (s: Rental, end: number, phone: string | null = '0712 345 678') =>
     api(app, {
       method: 'POST',
       url: `/bookings/${s.id}/extend`,
@@ -263,7 +263,7 @@ describe.skipIf(!testDatabaseConfigured)('extending a rental with M-Pesa', () =>
 
   it('needs a valid phone number', async () => {
     const s = await rental();
-    expect((await start(s, 4, undefined)).status).toBe(400);
+    expect((await start(s, 4, null)).status).toBe(400);
     expect((await start(s, 4, '12345')).status).toBe(400);
     expect((await state(s.id)).extensions).toEqual([]);
   });

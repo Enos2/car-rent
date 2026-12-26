@@ -32,6 +32,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return pages;
   }
 
+  const hubs = await apiRequest<{ items: Array<{ city: string }> }>('/hubs/directory');
+  if (hubs.ok) {
+    for (const city of new Set(hubs.data.items.map((hub) => hub.city))) {
+      pages.push({
+        url: `${BASE}/rent/${encodeURIComponent(city)}`,
+        lastModified: now,
+        changeFrequency: 'daily',
+        priority: 0.7,
+      });
+    }
+  }
+
   for (const car of result.data.cars) {
     pages.push({
       url: `${BASE}/cars/${car.id}`,

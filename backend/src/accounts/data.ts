@@ -3,7 +3,8 @@
 // Purpose: The privacy tools: gathers everything we hold about a person for them to
 //          download, finds the things that must be finished before an account can be
 //          deleted, and erases the person's personal details and documents while
-//          keeping the financial records the law requires.
+//          keeping the financial records the law requires. Support messages are matched by
+//          email address, so they count only when that address is confirmed.
 
 import { isStaff } from '../auth/permissions.js';
 import { pool } from '../db.js';
@@ -29,6 +30,7 @@ export async function exportUserData(user: User): Promise<Record<string, unknown
     promotions,
     verificationRequests,
     verificationDocuments,
+    supportMessages,
   ] = await Promise.all([
     rows(
       `SELECT terms_version AS "termsVersion", terms_accepted_at AS "termsAcceptedAt"
@@ -106,6 +108,12 @@ export async function exportUserData(user: User): Promise<Record<string, unknown
        FROM verification_documents WHERE user_id = $1 ORDER BY created_at LIMIT 1000`,
       [id],
     ),
+    rows(
+      `SELECT s.name, s.subject, s.message, s.reply, s.created_at AS "createdAt"
+       FROM support_requests s JOIN users u ON u.email = s.email
+       WHERE u.id = $1 AND u.email_verified_at IS NOT NULL ORDER BY s.created_at LIMIT 1000`,
+      [id],
+    ),
   ]);
 
   return {
@@ -133,6 +141,7 @@ export async function exportUserData(user: User): Promise<Record<string, unknown
     disputeMessages,
     reportsFiled: reports,
     promotions,
+    supportMessages,
     verification: { requests: verificationRequests, documents: verificationDocuments },
   };
 }
@@ -215,6 +224,12 @@ export async function anonymizeAccount(userId: string): Promise<string[]> {
     await client.query(`DELETE FROM verification_documents WHERE user_id = $1`, [userId]);
     await client.query(
       `DELETE FROM car_documents WHERE car_id IN (SELECT id FROM cars WHERE owner_id = $1)`,
+      [userId],
+    );
+    // Must run before the email address is replaced below.
+    await client.query(
+      `DELETE FROM support_requests
+       WHERE email = (SELECT email FROM users WHERE id = $1 AND email_verified_at IS NOT NULL)`,
       [userId],
     );
     await client.query(`DELETE FROM notifications WHERE user_id = $1`, [userId]);
