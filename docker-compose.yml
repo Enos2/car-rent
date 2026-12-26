@@ -2,8 +2,9 @@
 # File: docker-compose.yml
 # Purpose: Runs the API and the website together the way production does, to try the
 #          Docker images on your own computer: docker compose up --build
-#          It uses your backend/.env for the secrets. Test payments are switched on
-#          because no real payment provider exists yet.
+#          It uses your backend/.env for the secrets, and frontend/.env.local for the
+#          website's WEB_PROXY_SECRET. Test payments are switched on because no real
+#          payment provider exists yet.
 
 services:
   backend:
@@ -21,6 +22,9 @@ services:
 
   frontend:
     build: ./frontend
+    env_file:
+      - path: ./frontend/.env.local
+        required: false
     environment:
       API_URL: http://backend:3001/api/v1
     ports:

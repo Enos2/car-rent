@@ -103,7 +103,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
 
   privacy: {
     title: 'Privacy Policy',
-    updated: '28 November 2026',
+    updated: '26 December 2026',
     sections: [
       {
         heading: '1. Who we are',
@@ -114,7 +114,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
       {
         heading: '2. What we collect',
         paragraphs: [
-          'Account details (name, email, password in protected form, account type, company name). Verification documents (identity document, selfie, driving licence, business papers). Information about cars you list (details, documents, photos). Bookings, payments and payout details. Reviews and reports. Technical information such as your IP address and device, used for security.',
+          'Account details (name, email, password in protected form, account type, company name). Verification documents (identity document, selfie, driving licence, business papers). Information about cars you list (details, documents, photos). Bookings, payments and payout details. Reviews and reports. Messages you send to our support team (your name, email address and what you wrote) and our answers. Technical information such as your IP address and device, used for security.',
         ],
       },
       {
@@ -133,6 +133,7 @@ export const LEGAL_DOCS: Record<string, LegalDoc> = {
         heading: '5. How long we keep it',
         paragraphs: [
           'We keep your information while your account is open and for [retention period] afterwards, or longer where the law requires, for example for financial records.',
+          'Support messages are erased one year after they are resolved. If you delete your account and its email address was confirmed, they are erased at the same time.',
         ],
       },
       {

@@ -2,7 +2,7 @@
 // File: mobile/src/screens/AccountScreen.tsx
 // Purpose: The person's account: their name, email and verification status (refreshed
 //          each time the screen opens), a button to verify their identity, ways into
-//          their saved cars and their disputes, a button to turn push notifications on
+//          their saved cars, their disputes and help, a button to turn push notifications on
 //          for this phone, what to do on the website (owner tools and security
 //          settings), and the button to log out of this device.
 
@@ -14,6 +14,7 @@ import { enablePush, isPushOn } from '../push';
 import { useSession } from '../session';
 import { colors } from '../theme';
 import { Badge, Button, Card, Heading, Message, Muted } from '../ui';
+import HelpScreen from './HelpScreen';
 
 const STATUS: Record<string, { text: string; tone: 'neutral' | 'ok' | 'warn' | 'bad' }> = {
   verified: { text: 'Verified', tone: 'ok' },
@@ -27,6 +28,7 @@ export default function AccountScreen() {
   const { user, logout, refresh } = useSession();
   const [pushOn, setPushOn] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [tone, setTone] = useState<'ok' | 'error' | 'info'>('info');
 
@@ -37,6 +39,9 @@ export default function AccountScreen() {
 
   if (!user) {
     return null;
+  }
+  if (helpOpen) {
+    return <HelpScreen onClose={() => setHelpOpen(false)} />;
   }
   const status = STATUS[user.verificationStatus] ?? { text: user.verificationStatus, tone: 'neutral' as const };
 
@@ -80,6 +85,7 @@ export default function AccountScreen() {
 
       <Button title="Saved cars" kind="ghost" onPress={() => nav.push({ name: 'favourites' })} />
       <Button title="My disputes" kind="ghost" onPress={() => nav.push({ name: 'disputes' })} />
+      <Button title="Help and contact" kind="ghost" onPress={() => setHelpOpen(true)} />
 
       <Card>
         <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 6 }}>Notifications</Text>

@@ -5,6 +5,7 @@
 //          without storing it.
 
 import { getToken } from '@/lib/session';
+import { visitorHeaders } from '@/lib/visitor';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001/api/v1';
 
@@ -19,7 +20,7 @@ export async function GET(
   }
   const upstream = await fetch(
     `${API_URL}/admin/bookings/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}`,
-    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
+    { headers: { ...(await visitorHeaders()), Authorization: `Bearer ${token}` }, cache: 'no-store' },
   );
   if (!upstream.ok || !upstream.body) {
     return new Response('The photo is not available.', { status: upstream.status === 403 || upstream.status === 404 ? upstream.status : 502 });

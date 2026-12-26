@@ -2,7 +2,9 @@
 // File: frontend/lib/api.ts
 // Purpose: Talks to the Via Nostra backend from the server side of the website and
 //          turns every answer into a simple "ok" or "error" result. Supports JSON
-//          and file uploads.
+//          and file uploads. Each call says which visitor it is for.
+
+import { visitorHeaders } from './visitor';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001/api/v1';
 
@@ -44,7 +46,7 @@ export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<ApiResult<T>> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...(await visitorHeaders()) };
   let body: BodyInit | undefined;
   if (options.formData) {
     body = options.formData;

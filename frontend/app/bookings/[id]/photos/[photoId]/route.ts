@@ -5,6 +5,7 @@
 //          passes the picture on without storing it.
 
 import { getToken } from '@/lib/session';
+import { visitorHeaders } from '@/lib/visitor';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001/api/v1';
 
@@ -18,7 +19,7 @@ export async function GET(
     return new Response('Please log in', { status: 401 });
   }
   const upstream = await fetch(`${API_URL}/bookings/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { ...(await visitorHeaders()), Authorization: `Bearer ${token}` },
     cache: 'no-store',
   });
   if (!upstream.ok || !upstream.body) {

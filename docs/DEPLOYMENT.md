@@ -38,7 +38,7 @@ bugs. They are **not** fine for real customers:
 4. **Deploy the API.** Use `backend/Dockerfile`. Set the settings listed below. The health check
    address is `/api/v1/ready`. Migrations run by themselves when the server starts.
 5. **Deploy the website.** Use `frontend/Dockerfile`, or the host's Next.js support. Set `API_URL` to the
-   API's address ending in `/api/v1`.
+   API's address ending in `/api/v1`, and `WEB_PROXY_SECRET` to the same value as on the API.
 6. **Set the two addresses.** On the API, `CORS_ORIGIN` and `APP_URL` are the website's address. They
    must match exactly, with `https://` and no trailing slash.
 7. **Create the first super admin.** Sign up on the live website. Then run, with the production
@@ -57,6 +57,7 @@ bugs. They are **not** fine for real customers:
 | `MFA_ENCRYPTION_KEY` | A separate random value of 32 or more characters (recommended) |
 | `CORS_ORIGIN` | The website's address, such as `https://www.example.com` |
 | `APP_URL` | The same address |
+| `WEB_PROXY_SECRET` | A random value of 32 or more characters, the same as on the website |
 | `STORAGE_DRIVER` | `s3`, with `S3_BUCKET`, `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` |
 | `MAIL_DRIVER` | `smtp`, with `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` |
 | `PAYMENT_PROVIDER` | Until a real provider exists, `test` together with `ALLOW_TEST_PAYMENTS=true` (demo only) |
@@ -70,6 +71,10 @@ Keep these values in your host's secret settings, never in the code and never in
 | Setting | Value |
 |---|---|
 | `API_URL` | The API's address ending in `/api/v1`, such as `https://api.example.com/api/v1` |
+| `WEB_PROXY_SECRET` | The same value as on the API |
+
+The website reads the visitor's address from the last entry of `X-Forwarded-For`, which your host's
+proxy adds. If you put another service in front (such as a CDN), check that this is still the visitor.
 
 ## Docker, if you want to try the images on your computer
 

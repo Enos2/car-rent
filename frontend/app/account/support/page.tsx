@@ -30,7 +30,15 @@ export default async function MySupportPage() {
       </p>
       <h1>My messages</h1>
       {!result.ok ? (
-        <div className="alert">{result.error.message}</div>
+        <div className="alert">
+          {result.error.message}
+          {result.status === 403 ? (
+            <>
+              {' '}
+              <Link href="/account">Ask for a new confirmation email</Link>
+            </>
+          ) : null}
+        </div>
       ) : result.data.items.length === 0 ? (
         <p className="hint">You have not sent us a message with this email address.</p>
       ) : (

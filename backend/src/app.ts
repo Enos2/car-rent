@@ -58,6 +58,7 @@ import { sitemapRoutes } from './sitemap/routes.js';
 import { stuckRoutes } from './stuck/routes.js';
 import { tripRoutes } from './trips/routes.js';
 import { verificationRoutes } from './verification/routes.js';
+import { visitorAddress } from './visitor.js';
 import { supportRoutes } from './support/routes.js';
 
 // Routes that need a confirmed email address before they can be used.
@@ -81,6 +82,8 @@ export async function buildApp(): Promise<FastifyInstance> {
               },
             },
     trustProxy: config.isProduction,
+    // Private calendar links carry a signed token that is longer than the default 100 characters.
+    routerOptions: { maxParamLength: 600 },
   });
 
   await app.register(helmet);
@@ -89,7 +92,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
-  await app.register(rateLimit, { max: 200, timeWindow: '1 minute' });
+  await app.register(rateLimit, { max: 200, timeWindow: '1 minute', keyGenerator: visitorAddress });
   await app.register(jwt, { secret: config.jwtSecret });
   await app.register(multipart, {
     limits: { fileSize: config.maxUploadBytes, files: 1, fields: 5 },

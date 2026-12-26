@@ -5,6 +5,7 @@
 //          staff can see it, and nothing is stored or cached publicly.
 
 import { getToken } from '@/lib/session';
+import { visitorHeaders } from '@/lib/visitor';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001/api/v1';
 
@@ -20,7 +21,7 @@ export async function GET(
 
   const upstream = await fetch(
     `${API_URL}/disputes/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`,
-    { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' },
+    { headers: { ...(await visitorHeaders()), Authorization: `Bearer ${token}` }, cache: 'no-store' },
   );
   if (!upstream.ok || !upstream.body) {
     return new Response('Not found', { status: 404 });

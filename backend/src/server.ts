@@ -7,7 +7,7 @@
 //          alerts came true, every hour it sends the booking reminders, watches the cars'
 //          insurance (warning owners and pausing cars whose insurance ended) and tells staff
 //          and owners about work that has been stuck too long, and every day it removes old app
-//          sessions. Shuts down cleanly when stopped.
+//          sessions and support messages resolved over a year ago. Shuts down cleanly when stopped.
 
 import { runAvailabilityAlerts } from './alerts/service.js';
 import { buildApp } from './app.js';
@@ -19,6 +19,7 @@ import { pool, runMigrations } from './db.js';
 import { runInsuranceWatch } from './insurance/watch.js';
 import { reconcilePendingPayments } from './payments/reconcile.js';
 import { runStuckWatch } from './stuck/service.js';
+import { purgeOldSupportMessages } from './support/retention.js';
 
 const app = await buildApp();
 const timers: NodeJS.Timeout[] = [];
@@ -86,6 +87,16 @@ function cleanUpSessions(): void {
     .catch((error: unknown) => app.log.error(error));
 }
 
+function cleanUpSupportMessages(): void {
+  purgeOldSupportMessages()
+    .then((removed) => {
+      if (removed > 0) {
+        app.log.info(`Removed ${removed} old support messages`);
+      }
+    })
+    .catch((error: unknown) => app.log.error(error));
+}
+
 function checkPendingPayments(): void {
   reconcilePendingPayments()
     .then((settled) => {
@@ -120,6 +131,8 @@ try {
   every(3_600_000, watchStuckWork);
   cleanUpSessions();
   every(86_400_000, cleanUpSessions);
+  cleanUpSupportMessages();
+  every(86_400_000, cleanUpSupportMessages);
 
   app.log.info(`Via Nostra API running on http://localhost:${config.port}`);
 } catch (error) {

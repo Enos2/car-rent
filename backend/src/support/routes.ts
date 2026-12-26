@@ -4,7 +4,8 @@
 //          list the messages, answer them by email or mark them resolved. The sender gets an email saying the
 //          message arrived; it repeats nothing they typed, so the form cannot be used
 //          to send other people text. Support agents and super admins are notified.
-//          A logged-in person with a confirmed email sees their own messages and answers.
+//          A logged-in person with a confirmed email sees their own messages and answers,
+//          and is notified when we answer.
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -42,6 +43,25 @@ async function notifySupportStaff(subject: string): Promise<void> {
       title: 'New support message',
       body: subject,
       link: '/admin/support',
+    })),
+  );
+}
+
+// Only an account that confirmed the address is told, so a stranger who signed up with
+// someone else's address learns nothing.
+async function notifySender(email: string): Promise<void> {
+  const account = await pool.query<{ id: string }>(
+    `SELECT id FROM users
+     WHERE email = $1 AND email_verified_at IS NOT NULL AND is_active = true AND deleted_at IS NULL`,
+    [email],
+  );
+  await notifyMany(
+    account.rows.map((row) => ({
+      userId: row.id,
+      kind: 'report',
+      title: 'We answered your message',
+      body: 'Open your messages to read our answer.',
+      link: '/account/support',
     })),
   );
 }
@@ -135,6 +155,7 @@ export async function supportRoutes(app: FastifyInstance): Promise<void> {
       subject: 'Our answer to your message - Via Nostra',
       text: ['Hello,', '', body.data.reply, '', 'Via Nostra'].join('\n'),
     });
+    await notifySender(row.email);
     await recordAudit({
       actorId: actor.id,
       action: 'support.replied',

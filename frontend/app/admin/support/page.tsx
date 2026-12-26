@@ -4,13 +4,13 @@
 //          answer, and the ones already resolved.
 
 import type { Metadata } from 'next';
-import Field from '@/components/Field';
 import Flash from '@/components/Flash';
 import StatusTabs from '@/components/StatusTabs';
 import { apiRequest } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { requireStaff } from '@/lib/session';
 import { replySupportAction, resolveSupportAction } from './actions';
+import AnswerBox from './AnswerBox';
 
 export const metadata: Metadata = { title: 'Support messages' };
 
@@ -49,7 +49,7 @@ export default async function AdminSupportPage({
               <input type="hidden" name="id" value={item.id} />
               {current === 'open' ? (
                 <>
-                  <Field label="Your answer" name="reply" rows={4} maxLength={3000} />
+                  <AnswerBox id={item.id} />
                   <div className="actions">
                     <button type="submit" className="btn btn-small" formAction={replySupportAction}>
                       Send answer
