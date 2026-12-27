@@ -60,7 +60,8 @@ export async function publicCarRoutes(app: FastifyInstance): Promise<void> {
 
   // Listing photos of live cars are public. Everything else (photos of cars that are
   // not live, and inspection photos) is private to the owner and permitted staff.
-  app.get('/cars/:id/photos/:photoId', async (request, reply) => {
+  // A list of cars loads many photos at once, so photos have their own, larger limit.
+  app.get('/cars/:id/photos/:photoId', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (request, reply) => {
     const params = photoParams.safeParse(request.params);
     if (!params.success) {
       return sendValidationError(reply, params.error);

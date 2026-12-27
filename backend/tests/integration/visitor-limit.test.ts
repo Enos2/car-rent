@@ -36,6 +36,15 @@ describe.skipIf(!testDatabaseConfigured)('request limits per visitor', () => {
     expect(await remaining('203.0.113.2')).toBe(first);
   });
 
+  it('can be switched off for local browser tests', async () => {
+    process.env.RATE_LIMITS = 'off';
+    try {
+      expect(await remaining('203.0.113.5')).toBe(await remaining('203.0.113.5'));
+    } finally {
+      delete process.env.RATE_LIMITS;
+    }
+  });
+
   it('ignores the claimed visitor without the right secret', async () => {
     const first = await remaining('203.0.113.3', 'wrong');
     expect(await remaining('203.0.113.4', 'wrong')).toBe(first - 1);

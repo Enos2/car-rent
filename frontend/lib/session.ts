@@ -2,10 +2,12 @@
 // File: frontend/lib/session.ts
 // Purpose: Keeps the login token in a secure cookie that browser scripts cannot
 //          read, looks up the logged-in user, and guards pages: requireUser sends
-//          visitors to login, requireStaff also checks for a staff permission.
+//          visitors to login, requireStaff also checks for a staff permission. A busy or
+//          unreachable API shows the error page; it does not look like being logged out.
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import { apiRequest } from './api';
 import type { PublicUser } from './api';
 
@@ -32,12 +34,15 @@ export async function getToken(): Promise<string | null> {
   return store.get(COOKIE_NAME)?.value ?? null;
 }
 
+// The header and the page both ask who is logged in, so ask the API once per page.
+const fetchMe = cache((token: string) => apiRequest<{ user: PublicUser }>('/auth/me', { token }));
+
 export async function getCurrentUser(): Promise<PublicUser | null> {
   const token = await getToken();
   if (!token) {
     return null;
   }
-  const result = await apiRequest<{ user: PublicUser }>('/auth/me', { token });
+  const result = await fetchMe(token);
   return result.ok ? result.data.user : null;
 }
 
@@ -47,9 +52,12 @@ export async function requireUser(): Promise<{ token: string; user: PublicUser }
   if (!token) {
     redirect('/login');
   }
-  const result = await apiRequest<{ user: PublicUser }>('/auth/me', { token });
+  const result = await fetchMe(token);
   if (!result.ok) {
-    redirect('/login');
+    if (result.status === 401 || result.status === 403) {
+      redirect('/login');
+    }
+    throw new Error(result.error.message);
   }
   return { token, user: result.data.user };
 }

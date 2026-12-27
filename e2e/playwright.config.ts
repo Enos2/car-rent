@@ -2,7 +2,8 @@
 // File: e2e/playwright.config.ts
 // Purpose: Settings for the browser tests. Tests run one at a time in Chromium against
 //          the website on http://localhost:3000 and the API on http://127.0.0.1:3001.
-//          If those servers are not already running, the tests start them.
+//          If those servers are not already running, the tests start them. An API they start
+//          has no request limits, because every test comes from this one computer.
 
 import { defineConfig, devices } from '@playwright/test';
 
@@ -27,6 +28,7 @@ export default defineConfig({
     {
       command: 'npm run dev',
       cwd: '../backend',
+      env: { RATE_LIMITS: 'off' },
       url: `${API}/health`,
       reuseExistingServer: true,
       timeout: 120_000,

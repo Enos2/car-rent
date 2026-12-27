@@ -5,9 +5,10 @@
 //          website says who the visitor is, and proves it is the website with a shared secret
 //          (WEB_PROXY_SECRET, the same value in both). Anyone else is counted by their own
 //          address, whatever they claim. The live server warns once if the secret is missing or
-//          too short.
+//          too short. The browser tests switch limits off with RATE_LIMITS=off, which the live
+//          server ignores.
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { FastifyRequest } from 'fastify';
 
@@ -17,6 +18,10 @@ const MIN_SECRET_LENGTH = 32;
 let warned = false;
 
 export function visitorAddress(request: FastifyRequest): string {
+  // A new key for every request, so nothing is ever counted twice.
+  if (process.env.RATE_LIMITS === 'off' && process.env.NODE_ENV !== 'production') {
+    return randomUUID();
+  }
   const secret = process.env.WEB_PROXY_SECRET;
   if (!warned && process.env.NODE_ENV === 'production' && (secret?.length ?? 0) < MIN_SECRET_LENGTH) {
     warned = true;

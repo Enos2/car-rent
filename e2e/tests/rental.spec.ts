@@ -1,8 +1,9 @@
 // Project: Via Nostra
 // File: e2e/tests/rental.spec.ts
 // Purpose: A browser test of a whole rental: the renter books and pays with the test
-//          payment provider, hub staff hand the car over, the renter confirms receiving it,
-//          and staff record the return. It creates a real booking in the demo database.
+//          payment provider, hub staff open the agreement and hand the car over, the renter
+//          confirms receiving it, and staff record the return. It creates a real booking in
+//          the demo database.
 
 import { expect, test } from '@playwright/test';
 import { ACCOUNTS, API_URL, isoDay, login } from './helpers';
@@ -25,11 +26,15 @@ test('a car is booked, paid, handed over, confirmed and returned', async ({ brow
   const bookingId = /bookings\/([0-9a-f-]{36})/.exec(renter.url())?.[1] ?? '';
 
   await renter.getByRole('button', { name: /^Pay/ }).click();
-  await expect(renter.getByText('Payment received')).toBeVisible();
+  await expect(renter.getByText('Payment received').first()).toBeVisible();
 
   const staff = await (await browser.newContext()).newPage();
   await login(staff, ACCOUNTS.admin);
   await staff.goto(`/admin/bookings/${bookingId}`);
+  await staff.getByRole('link', { name: 'Rental agreement (to print)' }).click();
+  await expect(staff.getByRole('heading', { name: 'Via Nostra rental agreement' })).toBeVisible();
+  await staff.goto(`/admin/bookings/${bookingId}`);
+
   await staff.getByLabel('Odometer (km)').fill('1000');
   await staff.getByLabel('Fuel level (%)').fill('80');
   await staff.getByLabel('Condition notes').fill('Clean, no damage');

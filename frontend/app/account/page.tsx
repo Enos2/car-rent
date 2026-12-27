@@ -3,7 +3,8 @@
 // Purpose: The logged-in person's account page: their details, roles and verification
 //          status, a reminder to confirm their email, a reminder for staff to turn on
 //          two-factor login, and links to verify, to the owner dashboard, to the staff
-//          console, to their saved cars, to the settings and to the security page.
+//          console, to their saved cars, to the settings, to their support messages and to
+//          the security page.
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -113,6 +114,9 @@ export default async function AccountPage({
             My bookings
           </Link>
         ) : null}
+        <Link href="/account/support" className="btn btn-ghost">
+          My messages
+        </Link>
         {isOwner ? (
           <Link href="/owner" className="btn btn-ghost">
             Owner dashboard
