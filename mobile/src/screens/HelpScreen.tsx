@@ -1,14 +1,22 @@
 // Project: Via Nostra
 // File: mobile/src/screens/HelpScreen.tsx
 // Purpose: Lets a logged-in person send a message to support and read their earlier
-//          messages with our answers. Shown from the account screen.
+//          messages with our answers, with safety tips. Shown from the account screen;
+//          the Android back button returns there.
 
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { BackHandler, ScrollView, Text } from 'react-native';
 import { describeError, request } from '../api';
 import { useSession } from '../session';
 import { colors } from '../theme';
 import { Badge, Button, Card, Heading, Input, Message, Muted, Spinner } from '../ui';
+
+const SAFETY_TIPS = [
+  'Pay only through Via Nostra. We cannot protect money sent straight to an owner or renter.',
+  'Never share your password, M-Pesa PIN or login code. Our team will not ask for them.',
+  'Collect and return the car at the hub, where its condition is recorded.',
+  'Check the car before you confirm that you received it.',
+];
 
 type SupportMessage = { id: string; subject: string; message: string; reply: string | null; resolvedAt: string | null };
 
@@ -35,6 +43,14 @@ export default function HelpScreen({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      onClose();
+      return true;
+    });
+    return () => listener.remove();
+  }, [onClose]);
 
   if (!user) {
     return null;
@@ -96,6 +112,13 @@ export default function HelpScreen({ onClose }: { onClose: () => void }) {
           {item.reply ? <Text style={{ color: colors.text, marginTop: 8 }}>Our answer: {item.reply}</Text> : null}
         </Card>
       ))}
+
+      <Card>
+        <Text style={{ fontWeight: '700', color: colors.text, marginBottom: 6 }}>Stay safe</Text>
+        {SAFETY_TIPS.map((tip) => (
+          <Muted key={tip}>{tip}</Muted>
+        ))}
+      </Card>
     </ScrollView>
   );
 }

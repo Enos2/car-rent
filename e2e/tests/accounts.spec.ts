@@ -35,7 +35,7 @@ test.describe('who can open what', () => {
   test('a renter has an account but no owner tools and no staff console', async ({ page }) => {
     await login(page, ACCOUNTS.renter);
     await expect(page).toHaveURL(/\/account$/);
-    await expect(page.getByText(ACCOUNTS.renter)).toBeVisible();
+    await expect(page.getByText(ACCOUNTS.renter).first()).toBeVisible();
 
     await page.goto('/owner');
     await expect(page.getByText('Only owner accounts can list cars')).toBeVisible();

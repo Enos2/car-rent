@@ -1,10 +1,12 @@
 // Project: Via Nostra
 // File: frontend/app/admin/layout.tsx
 // Purpose: The frame of the staff console: only logged-in staff can enter. It shows
-//          the menu with only the sections the person's rank allows.
+//          the menu with only the sections the person's rank allows, and how many support
+//          messages are waiting.
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { apiRequest } from '@/lib/api';
 import { requireStaff } from '@/lib/session';
 import './admin.css';
 import './ops.css';
@@ -35,10 +37,19 @@ const LINKS = [
 ];
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const { user } = await requireStaff();
+  const { user, token } = await requireStaff();
   const links = LINKS.filter(
     (link) => !link.permission || user.permissions.includes(link.permission),
   );
+
+  // The list returns at most 100, so a full list is shown as "100+".
+  let waiting = '';
+  if (user.permissions.includes('support.handle')) {
+    const open = await apiRequest<{ items: unknown[] }>('/admin/support?limit=100', { token });
+    if (open.ok && open.data.items.length > 0) {
+      waiting = open.data.items.length === 100 ? ' (100+)' : ` (${open.data.items.length})`;
+    }
+  }
 
   return (
     <div className="container page">
@@ -50,6 +61,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         {links.map((link) => (
           <Link key={link.href} href={link.href}>
             {link.label}
+            {link.href === '/admin/support' ? waiting : ''}
           </Link>
         ))}
       </nav>

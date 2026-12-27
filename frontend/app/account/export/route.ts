@@ -5,6 +5,7 @@
 //          or cached.
 
 import { getToken } from '@/lib/session';
+import { visitorHeaders } from '@/lib/visitor';
 
 const API_URL = process.env.API_URL ?? 'http://127.0.0.1:3001/api/v1';
 
@@ -15,7 +16,7 @@ export async function GET(): Promise<Response> {
   }
 
   const upstream = await fetch(`${API_URL}/account/export`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { ...(await visitorHeaders()), Authorization: `Bearer ${token}` },
     cache: 'no-store',
   });
   if (!upstream.ok || !upstream.body) {

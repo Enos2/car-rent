@@ -4,7 +4,8 @@
 //          the API for all its visitors, so without this they would all share one limit. The
 //          website says who the visitor is, and proves it is the website with a shared secret
 //          (WEB_PROXY_SECRET, the same value in both). Anyone else is counted by their own
-//          address, whatever they claim.
+//          address, whatever they claim. The live server warns once if the secret is missing or
+//          too short.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -12,8 +13,17 @@ import type { FastifyRequest } from 'fastify';
 
 const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
 
+const MIN_SECRET_LENGTH = 32;
+let warned = false;
+
 export function visitorAddress(request: FastifyRequest): string {
   const secret = process.env.WEB_PROXY_SECRET;
+  if (!warned && process.env.NODE_ENV === 'production' && (secret?.length ?? 0) < MIN_SECRET_LENGTH) {
+    warned = true;
+    request.log.warn(
+      `WEB_PROXY_SECRET is missing or shorter than ${MIN_SECRET_LENGTH} characters. All website visitors may share one request limit.`,
+    );
+  }
   const given = request.headers['x-via-proxy-secret'];
   const visitor = request.headers['x-via-visitor-ip'];
   if (
