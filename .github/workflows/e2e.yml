@@ -48,6 +48,8 @@ jobs:
       STAFF_MFA: optional
       PAYMENT_PROVIDER: test
       API_URL: http://127.0.0.1:3001/api/v1
+      # Every test comes from one machine, so request limits would fail them at random.
+      RATE_LIMITS: "off"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

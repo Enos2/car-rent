@@ -1,30 +1,17 @@
 // Project: Via Nostra
 // File: frontend/app/admin/bookings/[id]/agreement/page.tsx
-// Purpose: A rental agreement for one booking, filled in from the booking, for staff to
-//          print and have signed at hand-over. Printing hides the menus. DRAFT WORDING:
-//          have a lawyer review it before real customers sign it.
+// Purpose: The staff copy of the rental agreement for one booking, filled in from the
+//          booking, to print and have signed at hand-over.
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import AgreementSheet from '@/components/AgreementSheet';
 import { apiRequest } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { requireStaff } from '@/lib/session';
 import type { AdminBooking } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Rental agreement' };
-
-const PRINT_STYLE = `@media print {
-  header, footer, .subnav, .section-head, .no-print { display: none !important; }
-}`;
-
-const CONDITIONS = [
-  'Only the renter named here may drive the car, with a valid driving licence.',
-  'The renter keeps to the traffic laws and pays fines, tolls and parking charges from the rental.',
-  'The car is returned to the same hub, on time, in the condition received and with the same fuel level.',
-  'Any accident, damage, theft or breakdown is reported to the hub at once, and to the police where required.',
-  'Damage found at return may be taken from the deposit, with a written reason.',
-  'The Via Nostra Terms and Conditions and Rental Rules also apply.',
-];
 
 export default async function AgreementPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -50,38 +37,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
     ['Refundable deposit', money(booking.depositMinor)],
   ];
 
-  return (
-    <div className="form-panel">
-      <style>{PRINT_STYLE}</style>
-      <p className="hint no-print">Print with your browser (Ctrl+P, or Cmd+P on a Mac).</p>
-      <h2>Via Nostra rental agreement</h2>
-      <dl className="kv">
-        {details.map(([label, value]) => (
-          <div key={label} style={{ display: 'contents' }}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <h3>Conditions</h3>
-      <ol>
-        {CONDITIONS.map((condition) => (
-          <li key={condition}>{condition}</li>
-        ))}
-      </ol>
-
-      <h3>At hand-over</h3>
-      <p>Renter&rsquo;s ID number: ______________________</p>
-      <p>Driving licence number: ______________________</p>
-      <p>Odometer (km): ____________ Fuel level (%): ____________</p>
-      <p>Existing damage: ________________________________________</p>
-
-      <h3>Signatures</h3>
-      <p style={{ marginTop: 32 }}>Renter: ______________________ Date: ____________</p>
-      <p style={{ marginTop: 32 }}>Hub staff: ______________________ Date: ____________</p>
-    </div>
-  );
+  return <AgreementSheet details={details} />;
 }
 
 // File: frontend/app/admin/bookings/[id]/agreement/page.tsx

@@ -1,9 +1,9 @@
 // Project: Via Nostra
 // File: e2e/tests/rental.spec.ts
 // Purpose: A browser test of a whole rental: the renter books and pays with the test
-//          payment provider, hub staff open the agreement and hand the car over, the renter
-//          confirms receiving it, and staff record the return. It creates a real booking in
-//          the demo database.
+//          payment provider and opens the agreement, hub staff open theirs and hand the car
+//          over, the renter confirms receiving it, and staff record the return. It creates a
+//          real booking in the demo database.
 
 import { expect, test } from '@playwright/test';
 import { ACCOUNTS, API_URL, isoDay, login } from './helpers';
@@ -27,6 +27,9 @@ test('a car is booked, paid, handed over, confirmed and returned', async ({ brow
 
   await renter.getByRole('button', { name: /^Pay/ }).click();
   await expect(renter.getByText('Payment received').first()).toBeVisible();
+
+  await renter.getByRole('link', { name: 'Rental agreement', exact: true }).click();
+  await expect(renter.getByRole('heading', { name: 'Via Nostra rental agreement' })).toBeVisible();
 
   const staff = await (await browser.newContext()).newPage();
   await login(staff, ACCOUNTS.admin);
