@@ -19,6 +19,9 @@ Purpose: The list to go through before real customers use Via Nostra. Tick every
 - [ ] Production `JWT_SECRET` and `MFA_ENCRYPTION_KEY` are new, random and secret.
 - [ ] `NODE_ENV=production`. The server refuses to start with unsafe settings, so a clean start is a
       good sign.
+- [ ] `WEB_PROXY_SECRET` is the same random value on the API and the website, and the API log has no
+      warning about it. Without it, all visitors share one request limit.
+- [ ] `RATE_LIMITS` is **not** set on the live server. It is only for browser tests.
 - [ ] Two-factor login is on for every staff account, and each person saved their recovery codes.
 - [ ] Only the people who need it have staff ranks. Remove the demo accounts: they must not exist in
       the production database. Never run `npm run seed` there.
@@ -38,16 +41,24 @@ Purpose: The list to go through before real customers use Via Nostra. Tick every
 - [ ] The database has automatic backups, and you **tested restoring one** (see `docs/OPERATIONS.md`).
 - [ ] The terms, rental rules and privacy policy were reviewed by a lawyer, and the [placeholders] are
       filled in.
+- [ ] The rental agreement wording was reviewed by a lawyer, and you printed one to check how it
+      looks on paper.
+- [ ] You decided how long support messages are kept (one year after they are resolved today), and
+      the privacy policy says the same.
 - [ ] Email works: a real sign-up receives a real confirmation email, and password reset works.
 
 ## Real world
 
 - [ ] At least one hub exists with a staff member assigned, who knows how to inspect, hand over and
       receive cars.
+- [ ] Every hub has a phone number that someone answers during rentals. Renters see it in reminders
+      and on the "Problem on the road?" page.
+- [ ] The emergency numbers on the "Problem on the road?" page and in the app are right for every
+      country you operate in (they are Kenya's).
 - [ ] Insurance is in place for cars in your care, and owners must show valid insurance.
 - [ ] You know who answers support emails and disputes, and how fast.
 - [ ] A way to be told when the site is down: a free uptime monitor that checks
-      `/api/v1/ready` every 5 minutes and emails you.
+      the website's `/health` every 5 minutes and emails you.
 
 <!--
 File: docs/LAUNCH-CHECKLIST.md

@@ -7,7 +7,8 @@
 //          calendar once paid, message the owner, see the condition photos, confirm that
 //          the car was received, extend the rental while the renter has the car, report a
 //          problem while the rental is under way or after it, or cancel. For test payments
-//          it also shows buttons that play the payment provider.
+//          it also shows buttons that play the payment provider. The hub can be called from
+//          here, and while the renter has the car there is help for emergencies.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
@@ -179,8 +180,26 @@ export default function BookingScreen({ id }: { id: string }) {
             {hub.address}, {hub.city}
           </Muted>
           {hub.openingHours ? <Muted>Open {hub.openingHours}</Muted> : null}
-          {hub.contactPhone ? <Muted>{hub.contactPhone}</Muted> : null}
+          {hub.contactPhone ? (
+            <Button
+              title={`Call the hub: ${hub.contactPhone}`}
+              kind="ghost"
+              onPress={() => void Linking.openURL(`tel:${(hub.contactPhone ?? '').replace(/\s/g, '')}`)}
+            />
+          ) : null}
           <Muted>Bring your ID. Staff check it before handing over the car.</Muted>
+        </Card>
+      ) : null}
+
+      {booking.status === 'handed_over' || booking.status === 'in_progress' ? (
+        <Card>
+          <Text style={{ fontWeight: '700', color: colors.text }}>Accident or breakdown?</Text>
+          <Muted>
+            Get to a safe place. If anyone is hurt or in danger, call the emergency number first. Report an accident or
+            theft to the police, take photos, and tell the hub. Do not pay anyone privately.
+          </Muted>
+          <View style={{ height: 8 }} />
+          <Button title="Emergency: call 999" kind="danger" onPress={() => void Linking.openURL('tel:999')} />
         </Card>
       ) : null}
 

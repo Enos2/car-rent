@@ -6,7 +6,8 @@
 //          (WEB_PROXY_SECRET, the same value in both). Anyone else is counted by their own
 //          address, whatever they claim. The live server warns once if the secret is missing or
 //          too short. The browser tests switch limits off with RATE_LIMITS=off, which the live
-//          server ignores.
+//          server ignores. Behind Cloudflare (as on Render), set VISITOR_IP_HEADER to
+//          cf-connecting-ip so that direct callers are counted by their real address.
 
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -40,7 +41,10 @@ export function visitorAddress(request: FastifyRequest): string {
   ) {
     return visitor;
   }
-  return request.ip;
+  // A header the host's own proxy writes, which a caller cannot fake.
+  const name = process.env.VISITOR_IP_HEADER;
+  const real = name ? request.headers[name.toLowerCase()] : undefined;
+  return typeof real === 'string' && isIP(real) !== 0 ? real : request.ip;
 }
 
 // File: backend/src/visitor.ts

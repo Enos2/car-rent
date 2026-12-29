@@ -1,0 +1,69 @@
+# Project: Via Nostra
+# File: render.yaml
+# Purpose: Sets up a FREE DEMO of Via Nostra on Render: the API and the website. In Render,
+#          choose New, then Blueprint, and pick this repository. It asks for the values
+#          marked "sync: false". The database is your own (for example a new, empty Neon
+#          database, never the one you develop with).
+#          DEMO ONLY: payments are pretend, emails are only written to the API's log,
+#          uploaded files are lost on each deploy, and free servers sleep when unused.
+
+services:
+  - type: web
+    name: vianostra-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/v1/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3001"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MFA_ENCRYPTION_KEY
+        generateValue: true
+      - key: WEB_PROXY_SECRET
+        generateValue: true
+      - key: VISITOR_IP_HEADER
+        value: cf-connecting-ip
+      # Both of these are the website's address, with https:// and no slash at the end.
+      - key: APP_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: PAYMENT_PROVIDER
+        value: test
+      - key: ALLOW_TEST_PAYMENTS
+        value: "true"
+
+  - type: web
+    name: vianostra-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /robots.txt
+    envVars:
+      - key: PORT
+        value: "3000"
+      # The API's address, ending in /api/v1.
+      - key: API_URL
+        sync: false
+      - key: SITE_URL
+        sync: false
+      - key: WEB_PROXY_SECRET
+        fromService:
+          type: web
+          name: vianostra-api
+          envVarKey: WEB_PROXY_SECRET
+      - key: VISITOR_IP_HEADER
+        value: cf-connecting-ip
+
+# File: render.yaml
+# END OF FILE
