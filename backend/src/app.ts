@@ -20,6 +20,7 @@ import { sessionRoutes } from './auth/device-session-routes.js';
 import { currentAccount, requireUser } from './auth/guards.js';
 import { authRoutes } from './auth/routes.js';
 import { adminBookingRoutes } from './bookings/admin.routes.js';
+import { agreementRoutes } from './bookings/agreement.js';
 import { bookingMessageRoutes } from './bookings/messages.js';
 import { bookingPhotoRoutes } from './bookings/photos.js';
 import { bookingRoutes } from './bookings/routes.js';
@@ -173,6 +174,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(favouriteRoutes, { prefix: '/api/v1' });
   await app.register(adminCarRoutes, { prefix: '/api/v1' });
   await app.register(bookingRoutes, { prefix: '/api/v1' });
+  await app.register(agreementRoutes, { prefix: '/api/v1' });
   await app.register(extensionRoutes, { prefix: '/api/v1' });
   await app.register(calendarRoutes, { prefix: '/api/v1' });
   await app.register(promoCodeRoutes, { prefix: '/api/v1' });

@@ -7,7 +7,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import AgreementSheet from '@/components/AgreementSheet';
 import { apiRequest } from '@/lib/api';
-import { formatDate, formatMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { requireStaff } from '@/lib/session';
 import type { AdminBooking } from '@/lib/types';
 
@@ -36,6 +36,11 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
     ['Rental price', money(booking.subtotalMinor)],
     ['Refundable deposit', money(booking.depositMinor)],
   ];
+
+  const state = await apiRequest<{ acceptedAt: string | null }>(`/bookings/${encodeURIComponent(id)}/agreement`, { token });
+  if (state.ok) {
+    details.push(['Accepted online', state.data.acceptedAt ? formatDateTime(state.data.acceptedAt) : 'Not yet']);
+  }
 
   return <AgreementSheet details={details} />;
 }
