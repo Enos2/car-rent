@@ -8,10 +8,12 @@
 //          the car was received, extend the rental while the renter has the car, report a
 //          problem while the rental is under way or after it, or cancel. For test payments
 //          it also shows buttons that play the payment provider. The hub can be called from
-//          here, and while the renter has the car there is help for emergencies.
+//          here, and while the renter has the car there is help for emergencies. On a paid
+//          booking the renter can read and accept the rental agreement.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, ScrollView, Text, View } from 'react-native';
+import AgreementCard from '../AgreementCard';
 import { describeError, request } from '../api';
 import { API_URL } from '../config';
 import { formatDate, formatDateTime, formatMoney } from '../format';
@@ -171,6 +173,8 @@ export default function BookingScreen({ id }: { id: string }) {
           <Button title="Report a problem" kind="ghost" onPress={() => nav.push({ name: 'newDispute', bookingId: booking.id })} />
         ) : null}
       </Card>
+
+      {booking.paidAt && CALENDAR_STATUSES.includes(booking.status) ? <AgreementCard bookingId={booking.id} /> : null}
 
       {hub ? (
         <Card>
