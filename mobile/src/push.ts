@@ -126,6 +126,10 @@ export function linkToRoute(link: string): Route | null {
   if (link === '/disputes') {
     return { name: 'disputes' };
   }
+  // Our answer to a support message: Help and contact opens from the account screen.
+  if (link === '/account/support') {
+    return { name: 'account' };
+  }
   if (link === '/alerts') {
     return { name: 'alerts' };
   }

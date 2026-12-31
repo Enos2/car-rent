@@ -18,34 +18,39 @@
 }
 
 .page {
-  padding: 40px 0 64px;
+  padding: 40px 0 72px;
+}
+
+.page > h1,
+.page .section-head h1 {
+  font-size: 2.3rem;
 }
 
 .car-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 28px 22px;
 }
 
 .car-card {
-  display: block;
+  display: flex;
+  flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 12px;
   overflow: hidden;
   text-decoration: none;
   color: inherit;
-  transition: box-shadow 0.15s, transform 0.15s;
 }
 
 .car-card:hover {
-  box-shadow: 0 8px 24px rgba(11, 31, 58, 0.12);
-  transform: translateY(-2px);
+  border-color: var(--navy);
+  box-shadow: 0 6px 0 var(--navy);
 }
 
 .car-photo {
-  aspect-ratio: 16 / 10;
-  background: linear-gradient(135deg, #dfe8f3, #eef3f9);
+  aspect-ratio: 4 / 3;
+  background: #dfe5dd;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -60,23 +65,41 @@
 }
 
 .car-body {
-  padding: 16px;
+  padding: 14px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
 }
 
 .car-body h3 {
-  margin: 0 0 4px;
-  font-size: 1.05rem;
+  margin: 0 0 2px;
+  font-size: 1.3rem;
 }
 
 .car-meta,
 .car-owner {
   margin: 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
 }
 
+.car-owner {
+  margin-top: auto;
+}
+
+/* The price sits on a number plate. */
 .car-price {
-  margin: 10px 0 6px;
+  align-self: flex-start;
+  margin: 12px 0;
+  padding: 3px 14px 1px;
+  background: var(--plate);
+  border: 2px solid var(--navy);
+  border-radius: 6px;
+}
+
+.car-price strong {
+  font-size: 1.25rem;
+  font-weight: 900;
 }
 
 .empty {
@@ -147,7 +170,7 @@
 
 .gallery-main {
   aspect-ratio: 16 / 10;
-  background: linear-gradient(135deg, #dfe8f3, #eef3f9);
+  background: #dfe5dd;
   border-radius: var(--radius);
   overflow: hidden;
   display: flex;
@@ -168,7 +191,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   gap: 10px;
-  margin-top: 10px;
+  margin: 10px 0 24px;
 }
 
 .gallery-thumbs div {
@@ -186,16 +209,22 @@
 
 .booking-box {
   position: sticky;
-  top: 84px;
+  top: 88px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 2px solid var(--navy);
+  box-shadow: 0 6px 0 var(--navy);
   border-radius: var(--radius);
   padding: 24px;
 }
 
 .booking-box h2 {
-  margin: 0 0 4px;
-  font-size: 1.4rem;
+  display: inline-block;
+  margin: 0 0 8px;
+  padding: 3px 14px 1px;
+  font-size: 1.5rem;
+  background: var(--plate);
+  border: 2px solid var(--navy);
+  border-radius: 6px;
 }
 
 .booking-box .btn-primary {
@@ -203,7 +232,7 @@
 }
 
 .estimate {
-  background: #f1f6fb;
+  background: var(--bg);
   border-radius: 10px;
   padding: 12px 14px;
   margin: 4px 0 16px;
