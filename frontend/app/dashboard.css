@@ -1,7 +1,8 @@
 /* Project: Via Nostra */
 /* File: frontend/app/dashboard.css
    Purpose: The look of the owner pages and the staff console: tables, tabs, stat
-   cards, forms, file rows, photo grids and small buttons. */
+   cards, forms, file rows, photo grids and small buttons. The staff console has its menu
+   down the side, like a route board. */
 
 .nav {
   flex-wrap: wrap;
@@ -33,7 +34,7 @@
 .field input:disabled,
 .field select:disabled,
 .field textarea:disabled {
-  background: #eef2f7;
+  background: #e9ede7;
   color: var(--muted);
 }
 
@@ -48,6 +49,11 @@
 .form-panel h2,
 .form-panel h3 {
   margin-top: 0;
+}
+
+.form-panel > h2:first-child {
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--plate);
 }
 
 .form-grid {
@@ -106,29 +112,72 @@
 .subnav {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 24px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
+  border-bottom: 4px solid var(--navy);
 }
 
 .subnav a {
-  padding: 7px 14px;
-  border-radius: 999px;
+  padding: 8px 16px 6px;
+  border-radius: 8px 8px 0 0;
   text-decoration: none;
-  font-weight: 600;
-  font-size: 0.9rem;
+  font-weight: 700;
   color: var(--muted);
 }
 
 .subnav a:hover {
-  background: #e9eef5;
+  background: #e2e8e1;
   color: var(--text);
 }
 
 .subnav a.active {
   background: var(--navy);
-  color: #ffffff;
+  color: var(--plate);
+}
+
+/* Staff console: the long menu becomes a green board beside the work. */
+@media (min-width: 960px) {
+  .page:has(> .subnav > a[href='/admin']) {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    column-gap: 28px;
+    align-content: start;
+    width: min(1320px, 94%);
+  }
+
+  .page:has(> .subnav > a[href='/admin']) > * {
+    grid-column: 2;
+  }
+
+  .page:has(> .subnav > a[href='/admin']) > .section-head {
+    grid-column: 1 / -1;
+  }
+
+  .page > .subnav:has(> a[href='/admin']) {
+    grid-column: 1;
+    grid-row: 2 / span 40;
+    align-self: start;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 8px;
+    margin: 0;
+    background: var(--primary-dark);
+    border: 3px solid #ffffff;
+    outline: 2px solid var(--primary-dark);
+    border-radius: 14px;
+  }
+
+  .page > .subnav:has(> a[href='/admin']) a {
+    color: #ffffff;
+    border-radius: 6px;
+    padding: 6px 12px 4px;
+  }
+
+  .page > .subnav:has(> a[href='/admin']) a:hover {
+    background: var(--plate);
+    color: var(--navy);
+  }
 }
 
 .stats {
@@ -141,39 +190,52 @@
 .stat {
   background: var(--surface);
   border: 1px solid var(--border);
+  border-top: 8px solid var(--primary);
   border-radius: var(--radius);
-  padding: 18px 20px;
+  padding: 16px 20px;
   text-decoration: none;
   color: inherit;
 }
 
 a.stat:hover {
-  border-color: var(--primary);
+  border-color: var(--navy);
+  border-top-color: var(--plate);
+  box-shadow: 0 5px 0 var(--navy);
 }
 
 .stat .value {
-  font-size: 1.8rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  font-size: 2.6rem;
+  font-weight: 900;
+  line-height: 1.1;
 }
 
 .stat .label {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.95rem;
 }
 
 .callout {
-  background: #fff8e6;
-  border: 1px solid #f3dfa5;
-  color: #6b4a00;
-  border-radius: 10px;
+  background: #fff6d6;
+  border-left: 8px solid var(--plate);
+  border-radius: 4px;
   padding: 12px 16px;
   margin-bottom: 20px;
 }
 
 .callout a {
-  font-weight: 600;
+  font-weight: 700;
+}
+
+/* The links above a booking keep to the page's column. */
+.container.hint {
+  margin-inline: auto;
+}
+
+/* Search boxes match the rest of the forms. */
+.filters input,
+.filters select {
+  border: 2px solid var(--border);
+  border-radius: 6px;
 }
 
 /* Tables */
@@ -203,8 +265,12 @@ table.data th {
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted);
-  background: #f7f9fc;
+  color: #ffffff;
+  background: var(--navy);
+}
+
+table.data tbody tr:hover {
+  background: #fff6d6;
 }
 
 table.data tr:last-child td {
@@ -221,7 +287,7 @@ table.data .num {
   height: 42px;
   border-radius: 8px;
   object-fit: cover;
-  background: #dfe8f3;
+  background: #dfe5dd;
   display: block;
 }
 

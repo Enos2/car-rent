@@ -1,20 +1,22 @@
 // Project: Via Nostra
 // File: mobile/src/theme.ts
-// Purpose: The colours and sizes used across the app, so every screen looks the same.
+// Purpose: The colours and sizes used across the app, so every screen looks the same. The
+//          colours match the website's road signs: highway green, plate yellow, asphalt.
 
 export const colors = {
-  primary: '#1f6feb',
-  text: '#14213d',
-  muted: '#5b6b82',
-  border: '#d9e0ea',
-  bg: '#f4f7fb',
+  primary: '#00614a',
+  text: '#1c2321',
+  muted: '#5a645f',
+  border: '#d5dbd3',
+  bg: '#f3f5f1',
   surface: '#ffffff',
-  danger: '#c0392b',
-  ok: '#1a7f4b',
-  warn: '#b7791f',
+  danger: '#b3301f',
+  ok: '#00614a',
+  warn: '#7a5600',
+  plate: '#ffc629',
 };
 
-export const radius = 12;
+export const radius = 8;
 
 // File: mobile/src/theme.ts
 // END OF FILE
