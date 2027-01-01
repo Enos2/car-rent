@@ -7,6 +7,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Field from '@/components/Field';
+import '../info.css';
 
 export const metadata: Metadata = { title: 'Earn with your car' };
 
@@ -34,46 +35,51 @@ export default async function EarnPage({
   const commission = (total * COMMISSION_PERCENT[type]) / 100;
 
   return (
-    <div className="container page" style={{ maxWidth: 640 }}>
-      <h1>Earn with your car</h1>
-      <p className="section-intro">Try your own price and see what a month could bring.</p>
+    <>
+      <section className="banner">
+        <div className="container">
+          <h1>Earn with your car</h1>
+          <p>Try your own price and see what a month could bring.</p>
+        </div>
+      </section>
+      <div className="container columns">
+        <form method="get" className="form-panel">
+          <Field label="Price per day (KES)" name="price" type="number" min={1} max={1000000} defaultValue={price} required />
+          <Field label="Days rented in a month" name="days" type="number" min={1} max={30} defaultValue={days} required />
+          <Field
+            label="You are"
+            name="type"
+            defaultValue={type}
+            options={[
+              { value: 'individual', label: 'An individual' },
+              { value: 'company', label: 'A company' },
+            ]}
+          />
+          <button type="submit" className="btn">
+            Calculate
+          </button>
+        </form>
 
-      <form method="get" className="form-panel">
-        <Field label="Price per day (KES)" name="price" type="number" min={1} max={1000000} defaultValue={price} required />
-        <Field label="Days rented in a month" name="days" type="number" min={1} max={30} defaultValue={days} required />
-        <Field
-          label="You are"
-          name="type"
-          defaultValue={type}
-          options={[
-            { value: 'individual', label: 'An individual' },
-            { value: 'company', label: 'A company' },
-          ]}
-        />
-        <button type="submit" className="btn">
-          Calculate
-        </button>
-      </form>
-
-      <div className="form-panel">
-        <h2>You would receive about {shillings(total - commission)}</h2>
-        <p>
-          Rentals: {shillings(total)}. Our commission ({COMMISSION_PERCENT[type]}%): {shillings(commission)}.
-        </p>
-        <p className="hint">
-          This is an estimate, not a promise. It leaves out your own costs, such as insurance, servicing and tax.
-        </p>
+        <div>
+          <h2>You would receive about</h2>
+          <p className="plate-big">{shillings(total - commission)}</p>
+          <p>
+            Rentals: {shillings(total)}. Our commission ({COMMISSION_PERCENT[type]}%): {shillings(commission)}.
+          </p>
+          <p className="hint">
+            This is an estimate, not a promise. It leaves out your own costs, such as insurance, servicing and tax.
+          </p>
+          <div className="actions">
+            <Link href="/owner/cars/new" className="btn btn-primary">
+              Add your car
+            </Link>
+            <Link href="/how-it-works" className="btn btn-ghost">
+              How it works
+            </Link>
+          </div>
+        </div>
       </div>
-
-      <div className="actions">
-        <Link href="/owner/cars/new" className="btn">
-          Add your car
-        </Link>
-        <Link href="/how-it-works" className="btn btn-ghost">
-          How it works
-        </Link>
-      </div>
-    </div>
+    </>
   );
 }
 

@@ -1,0 +1,22 @@
+/* Project: Via Nostra */
+/* File: frontend/app/footer.css
+   Purpose: The footer: the brand beside three short columns of links. */
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
+  gap: 28px;
+}
+
+.footer-grid p { margin: 6px 0 16px; }
+.footer-grid nav { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.footer-grid nav strong { color: var(--plate); margin-bottom: 4px; }
+.footer-brand { color: #ffffff; font-size: 1.4rem; font-weight: 900; }
+
+@media (max-width: 700px) {
+  .footer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; }
+  .footer-grid > div { grid-column: 1 / -1; }
+}
+
+/* File: frontend/app/footer.css */
+/* END OF FILE */

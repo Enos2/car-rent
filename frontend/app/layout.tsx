@@ -10,6 +10,7 @@ import Header from '@/components/Header';
 import './globals.css';
 import './cars.css';
 import './dashboard.css';
+import './footer.css';
 
 export const metadata: Metadata = {
   title: {
@@ -20,6 +21,33 @@ export const metadata: Metadata = {
     'A verified car-rental marketplace: cars are checked at a hub and payments are held safely until you confirm the car was received.',
 };
 
+const FOOTER: Array<{ title: string; links: Array<[string, string]> }> = [
+  {
+    title: 'Drive',
+    links: [
+      ['/rent', 'Cities'],
+      ['/how-it-works', 'How it works'],
+      ['/earn', 'Earn with your car'],
+      ['/blog', 'Blog'],
+    ],
+  },
+  {
+    title: 'Support',
+    links: [
+      ['/help', 'Help'],
+      ['/safety', 'Safety'],
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      ['/legal/terms', 'Terms'],
+      ['/legal/rules', 'Rental rules'],
+      ['/legal/privacy', 'Privacy'],
+    ],
+  },
+];
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
@@ -27,22 +55,22 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Header />
         <main>{children}</main>
         <footer className="site-footer">
-          <div
-            className="container"
-            style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}
-          >
-            <span>&copy; {new Date().getFullYear()} Via Nostra. Our road.</span>
-            <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-              <Link href="/blog">Blog</Link>
-              <Link href="/rent">Cities</Link>
-              <Link href="/how-it-works">How it works</Link>
-              <Link href="/earn">Earn with your car</Link>
-              <Link href="/safety">Safety</Link>
-              <Link href="/help">Help</Link>
-              <Link href="/legal/terms">Terms</Link>
-              <Link href="/legal/rules">Rental rules</Link>
-              <Link href="/legal/privacy">Privacy</Link>
-            </nav>
+          <div className="container footer-grid">
+            <div>
+              <strong className="footer-brand">Via Nostra</strong>
+              <p>Our road. Verified people, inspected cars.</p>
+              <span>&copy; {new Date().getFullYear()} Via Nostra.</span>
+            </div>
+            {FOOTER.map((group) => (
+              <nav key={group.title} aria-label={group.title}>
+                <strong>{group.title}</strong>
+                {group.links.map(([href, label]) => (
+                  <Link key={href} href={href}>
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+            ))}
           </div>
         </footer>
       </body>

@@ -1,0 +1,79 @@
+/* Project: Via Nostra */
+/* File: frontend/app/info.css
+   Purpose: The information pages (help, how it works, earnings): a green banner with a
+   road line, two columns, numbered stops along a road and a large number plate. */
+
+.banner {
+  background: var(--primary);
+  color: #ffffff;
+  padding: 48px 0 52px;
+  border-bottom: 10px solid var(--navy);
+}
+
+.banner h1 { margin: 0 0 8px; font-size: clamp(2.1rem, 5vw, 3.4rem); }
+.banner p { margin: 0; font-size: 1.15rem; color: #d8ebe3; max-width: 36em; }
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px;
+  align-items: start;
+  padding: 40px 0 72px;
+}
+
+.columns h2 { margin-top: 0; }
+.columns details { margin-bottom: 10px; }
+
+.stops { list-style: none; margin: 0; padding: 0; counter-reset: stop; }
+
+.stops li {
+  counter-increment: stop;
+  position: relative;
+  padding: 2px 0 26px 58px;
+}
+
+.stops li::before {
+  content: counter(stop);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 900;
+  background: var(--plate);
+  border: 3px solid var(--navy);
+  z-index: 1;
+}
+
+/* The road between the stops */
+.stops li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: 38px;
+  bottom: 0;
+  width: 6px;
+  background: var(--navy);
+}
+
+.plate-big {
+  display: inline-block;
+  margin: 4px 0 12px;
+  padding: 8px 22px 2px;
+  font-size: clamp(2rem, 6vw, 3.2rem);
+  font-weight: 900;
+  line-height: 1.2;
+  background: var(--plate);
+  border: 4px solid var(--navy);
+  border-radius: 12px;
+}
+
+@media (max-width: 800px) {
+  .columns { grid-template-columns: 1fr; }
+}
+
+/* File: frontend/app/info.css */
+/* END OF FILE */

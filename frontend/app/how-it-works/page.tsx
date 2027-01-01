@@ -4,6 +4,7 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import '../info.css';
 
 export const metadata: Metadata = { title: 'How it works' };
 
@@ -25,13 +26,11 @@ const OFFER = [
 
 function Steps({ title, steps }: { title: string; steps: string[] }) {
   return (
-    <div className="form-panel">
+    <div>
       <h2>{title}</h2>
-      <ol>
+      <ol className="stops">
         {steps.map((step) => (
-          <li key={step} style={{ marginBottom: 8 }}>
-            {step}
-          </li>
+          <li key={step}>{step}</li>
         ))}
       </ol>
     </div>
@@ -40,19 +39,28 @@ function Steps({ title, steps }: { title: string; steps: string[] }) {
 
 export default function HowItWorksPage() {
   return (
-    <div className="container page" style={{ maxWidth: 720 }}>
-      <h1>How it works</h1>
-      <Steps title="Renting a car" steps={RENT} />
-      <Steps title="Offering your car" steps={OFFER} />
-      <div className="actions">
-        <Link href="/cars" className="btn">
-          Browse cars
-        </Link>
-        <Link href="/register" className="btn btn-ghost">
-          Create an account
-        </Link>
+    <>
+      <section className="banner">
+        <div className="container">
+          <h1>How it works</h1>
+          <p>Five stops, whether you are renting a car or offering yours.</p>
+        </div>
+      </section>
+      <div className="container columns">
+        <div>
+          <Steps title="Renting a car" steps={RENT} />
+          <Link href="/cars" className="btn btn-primary">
+            Browse cars
+          </Link>
+        </div>
+        <div>
+          <Steps title="Offering your car" steps={OFFER} />
+          <Link href="/register" className="btn btn-ghost">
+            Create an account
+          </Link>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

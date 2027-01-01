@@ -5,6 +5,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { apiRequest } from '@/lib/api';
+import '../info.css';
 
 export const metadata: Metadata = {
   title: 'Car rental by city',
@@ -21,23 +22,31 @@ export default async function RentPage() {
   }
 
   return (
-    <div className="container page" style={{ maxWidth: 720 }}>
-      <h1>Car rental by city</h1>
-      {!result.ok ? <div className="alert">{result.error.message}</div> : null}
-      {result.ok && cities.size === 0 ? <p className="hint">No hubs are open yet.</p> : null}
-      <div className="row-list">
-        {[...cities.entries()].map(([city, count]) => (
-          <div className="row-card" key={city}>
-            <strong>
-              <Link href={`/rent/${encodeURIComponent(city)}`}>Car rental in {city}</Link>
-            </strong>
-            <span className="hint">
-              {count} {count === 1 ? 'car' : 'cars'} available
-            </span>
-          </div>
-        ))}
+    <>
+      <section className="banner">
+        <div className="container">
+          <h1>Car rental by city</h1>
+          <p>Follow the sign to your city. Every car there was checked at a local hub.</p>
+        </div>
+      </section>
+      <div className="container page" style={{ maxWidth: 720, color: '#ffffff' }}>
+        {!result.ok ? <div className="alert">{result.error.message}</div> : null}
+        {result.ok && cities.size === 0 ? <p className="hint">No hubs are open yet.</p> : null}
+        {cities.size > 0 ? (
+          <nav className="sign" aria-label="Cities">
+            <h2>Cities with hubs</h2>
+            {[...cities.entries()].map(([city, count]) => (
+              <Link key={city} href={`/rent/${encodeURIComponent(city)}`}>
+                {city}
+                <small>
+                  {count} {count === 1 ? 'car' : 'cars'}
+                </small>
+              </Link>
+            ))}
+          </nav>
+        ) : null}
       </div>
-    </div>
+    </>
   );
 }
 

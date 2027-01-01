@@ -8,6 +8,7 @@ import Field from '@/components/Field';
 import Flash from '@/components/Flash';
 import { getCurrentUser } from '@/lib/session';
 import { sendSupportMessageAction } from './actions';
+import '../info.css';
 
 export const metadata: Metadata = { title: 'Help and contact' };
 
@@ -40,37 +41,46 @@ export default async function HelpPage({
   const user = await getCurrentUser();
 
   return (
-    <div className="container page">
-      <h1>Help and contact</h1>
-      <Flash notice={notice} error={error} />
-
-      <h2>Common questions</h2>
-      {QUESTIONS.map((item) => (
-        <details key={item.question} style={{ marginBottom: 8 }}>
-          <summary>{item.question}</summary>
-          <p>{item.answer}</p>
-        </details>
-      ))}
-      <p className="hint">
-        Read the <Link href="/legal/rules">rental rules</Link>.
-      </p>
-
-      <form action={sendSupportMessageAction} className="form-panel">
-        <h2>Send us a message</h2>
-        {user ? (
+    <>
+      <section className="banner">
+        <div className="container">
+          <h1>Help and contact</h1>
+          <p>Find a quick answer, or write to us and we will reply by email.</p>
+        </div>
+      </section>
+      <div className="container columns">
+        <div>
+          <h2>Common questions</h2>
+          {QUESTIONS.map((item) => (
+            <details key={item.question}>
+              <summary>{item.question}</summary>
+              <p>{item.answer}</p>
+            </details>
+          ))}
           <p className="hint">
-            <Link href="/account/support">See your earlier messages and our answers</Link>
+            Read the <Link href="/legal/rules">rental rules</Link>.
           </p>
-        ) : null}
-        <Field label="Your name" name="name" defaultValue={user?.fullName} required minLength={2} maxLength={100} autoComplete="name" />
-        <Field label="Your email" name="email" type="email" defaultValue={user?.email} required maxLength={200} autoComplete="email" />
-        <Field label="Subject" name="subject" required minLength={3} maxLength={150} />
-        <Field label="Message" name="message" rows={6} required maxLength={3000} hint="At least 10 characters." />
-        <button type="submit" className="btn">
-          Send message
-        </button>
-      </form>
-    </div>
+        </div>
+        <div>
+          <Flash notice={notice} error={error} />
+          <form action={sendSupportMessageAction} className="form-panel">
+            <h2>Send us a message</h2>
+            {user ? (
+              <p className="hint">
+                <Link href="/account/support">See your earlier messages and our answers</Link>
+              </p>
+            ) : null}
+            <Field label="Your name" name="name" defaultValue={user?.fullName} required minLength={2} maxLength={100} autoComplete="name" />
+            <Field label="Your email" name="email" type="email" defaultValue={user?.email} required maxLength={200} autoComplete="email" />
+            <Field label="Subject" name="subject" required minLength={3} maxLength={150} />
+            <Field label="Message" name="message" rows={6} required maxLength={3000} hint="At least 10 characters." />
+            <button type="submit" className="btn">
+              Send message
+            </button>
+          </form>
+        </div>
+      </div>
+    </>
   );
 }
 

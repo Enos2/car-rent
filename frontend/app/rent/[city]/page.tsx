@@ -10,6 +10,7 @@ import CarCard from '@/components/CarCard';
 import { apiRequest } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import type { CarSearchResponse } from '@/lib/types';
+import '../../info.css';
 
 type Props = { params: Promise<{ city: string }> };
 
@@ -61,67 +62,71 @@ export default async function CityPage({ params }: Props) {
   const cheapest = result.ok ? result.data.items[0] : undefined;
 
   return (
-    <div className="container page">
-      <p className="hint">
-        <Link href="/rent">&larr; All cities</Link>
-      </p>
-      <h1>Car rental in {city}</h1>
-      <p className="section-intro">
-        Every car is checked at a hub, and your payment is held safely until you confirm you received the car.
-      </p>
-      {cheapest ? (
-        <p>
-          <strong>From {formatMoney(cheapest.dailyPriceMinor, cheapest.currency)} a day</strong>
-        </p>
-      ) : null}
-      {!result.ok ? (
-        <div className="alert">{result.error.message}</div>
-      ) : result.data.items.length === 0 ? (
-        <div className="empty">
-          <p>No cars are available in {city} right now.</p>
-          <Link href="/earn" className="btn">
-            Offer your car
-          </Link>
+    <>
+      <section className="banner">
+        <div className="container">
+          <h1>Car rental in {city}</h1>
+          <p>Every car is checked at a hub, and your payment is held safely until you confirm you received the car.</p>
+          {cheapest ? (
+            <p className="plate-big" style={{ color: 'var(--navy)', marginTop: 20, marginBottom: 0, fontSize: '1.6rem' }}>
+              From {formatMoney(cheapest.dailyPriceMinor, cheapest.currency)} a day
+            </p>
+          ) : null}
         </div>
-      ) : (
-        <>
-          <div className="car-grid">
-            {result.data.items.map((car) => (
-              <CarCard key={car.id} car={car} />
-            ))}
-          </div>
-          <div className="actions">
-            <Link href={`/cars?city=${encodeURIComponent(city)}`} className="btn">
-              Search all cars and dates in {city}
+      </section>
+      <div className="container page">
+        <p className="hint">
+          <Link href="/rent">&larr; All cities</Link>
+        </p>
+        {!result.ok ? (
+          <div className="alert">{result.error.message}</div>
+        ) : result.data.items.length === 0 ? (
+          <div className="empty">
+            <p>No cars are available in {city} right now.</p>
+            <Link href="/earn" className="btn">
+              Offer your car
             </Link>
           </div>
-        </>
-      )}
-
-      <h2 style={{ marginTop: 32 }}>Where to collect in {city}</h2>
-      <div className="row-list">
-        {hubs.map((hub) => (
-          <div className="row-card" key={hub.id}>
-            <div>
-              <strong>{hub.name}</strong>
-              <p>{hub.address}</p>
-              <p className="hint">{hub.openingHours ? `Open ${hub.openingHours}` : 'Opening hours not listed'}</p>
+        ) : (
+          <>
+            <div className="car-grid">
+              {result.data.items.map((car) => (
+                <CarCard key={car.id} car={car} />
+              ))}
             </div>
-            <a href={hub.mapUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-small">
-              Directions
-            </a>
-          </div>
+            <div className="actions">
+              <Link href={`/cars?city=${encodeURIComponent(city)}`} className="btn">
+                Search all cars and dates in {city}
+              </Link>
+            </div>
+          </>
+        )}
+
+        <h2 style={{ marginTop: 32 }}>Where to collect in {city}</h2>
+        <div className="row-list">
+          {hubs.map((hub) => (
+            <div className="row-card" key={hub.id}>
+              <div>
+                <strong>{hub.name}</strong>
+                <p>{hub.address}</p>
+                <p className="hint">{hub.openingHours ? `Open ${hub.openingHours}` : 'Opening hours not listed'}</p>
+              </div>
+              <a href={hub.mapUrl} target="_blank" rel="noreferrer" className="btn btn-ghost btn-small">
+                Directions
+              </a>
+            </div>
+          ))}
+        </div>
+
+        <h2 style={{ marginTop: 32 }}>Common questions</h2>
+        {QUESTIONS.map((item) => (
+          <details key={item.question} style={{ marginBottom: 8 }}>
+            <summary>{item.question}</summary>
+            <p>{item.answer}</p>
+          </details>
         ))}
       </div>
-
-      <h2 style={{ marginTop: 32 }}>Common questions</h2>
-      {QUESTIONS.map((item) => (
-        <details key={item.question} style={{ marginBottom: 8 }}>
-          <summary>{item.question}</summary>
-          <p>{item.answer}</p>
-        </details>
-      ))}
-    </div>
+    </>
   );
 }
 

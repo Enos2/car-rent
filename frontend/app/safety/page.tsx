@@ -4,6 +4,7 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import '../info.css';
 
 export const metadata: Metadata = { title: 'Safety tips' };
 
@@ -32,18 +33,27 @@ const TIPS = [
 
 export default function SafetyPage() {
   return (
-    <div className="container page" style={{ maxWidth: 720 }}>
-      <h1>Safety tips</h1>
-      {TIPS.map((tip) => (
-        <div key={tip.title} className="form-panel">
-          <h2>{tip.title}</h2>
-          <p>{tip.text}</p>
+    <>
+      <section className="banner">
+        <div className="container">
+          <h1>Safety tips</h1>
+          <p>Five habits that keep your money, your account and your trip safe.</p>
         </div>
-      ))}
-      <Link href="/help" className="btn">
-        Contact support
-      </Link>
-    </div>
+      </section>
+      <div className="container page">
+        <div className="grid">
+          {TIPS.map((tip) => (
+            <div key={tip.title} className="form-panel">
+              <h2>{tip.title}</h2>
+              <p>{tip.text}</p>
+            </div>
+          ))}
+        </div>
+        <Link href="/help" className="btn btn-primary">
+          Contact support
+        </Link>
+      </div>
+    </>
   );
 }
 
